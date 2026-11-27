@@ -1,5 +1,9 @@
 # MT5-INTELLIGENCE
 
+![MT5-INTELLIGENCE architecture](docs/assets/architecture.svg)
+
+> این تصویر نمای کلی معماری است؛ جزئیات الزام‌آور و وضعیت تصمیم‌ها در Register و اسناد پروژه تعریف می‌شوند.
+
 تحلیل‌گر هوشمند MetaTrader 5 با رسم مستقیم تحلیل روی چارت و ارسال گزارش BUY/SELL به تلگرام.
 
 - [مشخصات پروژه](docs/PROJECT_SPECIFICATION.md)
