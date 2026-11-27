@@ -2,6 +2,8 @@
 
 تحلیل‌گر هوشمند MetaTrader 5 با رسم مستقیم تحلیل روی چارت و ارسال گزارش BUY/SELL به تلگرام.
 
-مشخصات کامل در `docs/PROJECT_SPECIFICATION.md` و برنامه اجرا در `docs/ROADMAP.md` است.
+- [مشخصات پروژه](docs/PROJECT_SPECIFICATION.md)
+- [نقشه راه](docs/ROADMAP.md)
+- [ثبت تصمیم‌ها و پارامترهای Phase 0](docs/PHASE_0_DECISION_REGISTER.md)
 
 **محدوده نسخه اول:** فقط‌خواندن داده، تحلیل، رسم روی چارت و ارسال اعلان؛ هیچ سفارش معاملاتی ارسال یا مدیریت نمی‌شود.
