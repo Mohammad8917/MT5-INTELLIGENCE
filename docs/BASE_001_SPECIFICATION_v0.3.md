@@ -99,7 +99,7 @@ High و Low هر کندل مستقل بررسی می‌شوند. یک کندل �
 
 **پیش‌شرط ارزیابی مرکز و تفکیک وضعیت باز از کیفیت داده:**
 
-- اگر منبع DATA-001 lifecycle کندل مبدأ را صریحاً `OPEN` اعلام کند و کیفیت داده موقت قابل‌اعتماد باشد، وضعیت ارزیابی `WAITING_FOR_CENTER_CLOSE` است. هیچ Candidate هندسی منتشر نمی‌شود و High/Low موقت مصرف نمی‌شود؛ این وضعیت مستقل از `BLOCKED_DATA` است.
+- اگر منبع DATA-001 lifecycle کندل مبدأ را صریحاً `OPEN` اعلام کند، کیفیت داده موقت قابل‌اعتماد باشد، L تاریخچه چپ کافی باشد و مانع کیفیت/Gap/ترتیب وجود نداشته باشد، وضعیت ارزیابی `WAITING_FOR_CENTER_CLOSE` است. اگر L ناکافی باشد `INSUFFICIENT_HISTORY` و اگر مانع داده‌ای وجود داشته باشد `BLOCKED_DATA` طبق تقدم بخش 6.5 انتخاب می‌شود. هیچ Candidate هندسی منتشر نمی‌شود و High/Low موقت مصرف نمی‌شود؛ این وضعیت مستقل از `BLOCKED_DATA` است.
 - lifecycle کندل و کیفیت داده دو محور مستقل‌اند: `bar_state=OPEN` و `data_quality=VALID_PARTIAL` در برابر `bar_state=CLOSED` و `data_quality=VALID_FINAL`. نام دقیق فیلدها تا DATA-001 باز است.
 - اگر OHLC ناقص/نامعتبر، timestamp ناسازگار، ترتیب خراب یا metadata نامعتبر باشد، وضعیت `BLOCKED_DATA` با علت دقیق مانند `INVALID_OHLC`، `INVALID_TIMESTAMP` یا `INVALID_METADATA` است؛ نباید با برچسب انتظار بسته‌شدن پنهان شود.
 - اگر کندل مورد انتظار اصلاً وجود ندارد، مسئله Gap/داده مفقود است، نه کندل باز؛ علت مربوط به `MISSING_EXPECTED_BAR` یا `GAP_UNRESOLVED` در `BLOCKED_DATA` ثبت می‌شود. پیش از موعد انتظار، پنجره می‌تواند Pending بماند.
@@ -368,7 +368,7 @@ event_id = idempotency_key
 | M39 | یکی از CANDIDATE، PENDING_CONFIRMATION، WAITING_FOR_CENTER_CLOSE، INSUFFICIENT_HISTORY، BLOCKED_DATA یا CONFIRMED | PIVOT_SUPERSEDED | SUPERSEDED | برای هر وضعیت مبدأ به‌صورت مستقل؛ successor با pivot_id مستقل و رابطه جانشینی صریح ثبت شده است |
 | M40 | هر وضعیت شامل UNSEEN و وضعیت‌های terminal | PIVOT_REEVALUATION_COMPLETED | بدون تغییر | audit-only؛ stream_sequence افزایش، state_version ثابت؛ generation_id برای UNSEEN تهی و برای وضعیت‌های دارای generation مطابق head جاری است |
 | M41 | PENDING_CONFIRMATION در generation بازشده پس از INVALIDATED | PIVOT_RECONFIRMED | CONFIRMED | R شاهد راست متوالی، بسته، معتبر و بدون نقض کامل است؛ parent_generation_id و invalidates_generation_id به نسل باطل‌شده متصل‌اند؛ generation_no ثابت می‌ماند |
-| M42 | UNSEEN | PIVOT_REJECTED | NO_PIVOT | کیفیت/ترتیب معتبر، L تاریخچه کافی، مرکز CLOSED و معتبر؛ دست‌کم یک شاهد راستِ بسته و معتبر شرط هندسی اکید را نقض می‌کند |
+| M42 | UNSEEN | PIVOT_REJECTED | NO_PIVOT | کیفیت/ترتیب معتبر، L تاریخچه کافی، مرکز CLOSED و معتبر؛ دست‌کم یک شاهد چپ یا راستِ بسته و معتبر شرط هندسی متناظر را نقض می‌کند |
 
 **اولویت قطعی ارزیابی اولیه از UNSEEN:**
 
@@ -377,7 +377,7 @@ event_id = idempotency_key
 1. کیفیت/ترتیب/metadata نامعتبر یا Gap داخلی unresolved → `BLOCKED_DATA` (M03).
 2. در نبود مانع بالا، اگر L تاریخچه چپ در مرز داده کافی نیست → `INSUFFICIENT_HISTORY` (M01)، حتی اگر lifecycle مرکز OPEN باشد.
 3. در نبود دو شرط بالا، اگر مرکز صریحاً OPEN و کیفیت موقت معتبر است → `WAITING_FOR_CENTER_CLOSE` (M02).
-4. اگر مرکز CLOSED/نهایی/معتبر و L کافی است و یک شاهد راستِ بسته/معتبر شرط هندسی را نقض می‌کند → `NO_PIVOT` مستقیم (M42).
+4. اگر مرکز CLOSED/نهایی/معتبر و L کافی است و دست‌کم یک شاهد چپ یا راستِ بسته/معتبر شرط هندسی متناظر را نقض می‌کند → `NO_PIVOT` مستقیم (M42).
 5. اگر مرکز CLOSED/معتبر و L کافی است و هیچ شاهد راست ناقضی وجود ندارد، ابتدا M04 به CANDIDATE ثبت می‌شود. اگر حداقل یک شاهد راست واجد شرایط موجود است، M10 جداگانه CANDIDATE را به PENDING_CONFIRMATION می‌برد؛ اگر R شاهد کامل است، سپس M14 جداگانه PENDING_CONFIRMATION را به CONFIRMED می‌برد. این رویدادها به‌ترتیب و با CAS/sequence مستقل append می‌شوند؛ هیچ پرش مستقیم از UNSEEN به CONFIRMED مجاز نیست.
 
 quality نامعتبر یا Gap هرگز با برچسب کمبود history یا انتظار مرکز پوشانده نمی‌شود.
@@ -461,7 +461,7 @@ quality نامعتبر یا Gap هرگز با برچسب کمبود history یا
 
 **قواعد ذخیره‌سازی/تکرار:**
 1. درج event در Event Log و به‌روزرسانی stream_head/نسخه وضعیت در همان تراکنش اتمیک Event Store انجام می‌شود؛ projection در تراکنش جداگانه و همراه cursor خودش به‌روزرسانی می‌شود. uniqueness روی `idempotency_key` و CAS روی stream_head هر دو الزامی‌اند.
-2. مقایسه payload برای تشخیص retry باید فقط روی `canonical_event_payload` انجام شود که شامل داده/انتقال معنایی رویداد است و شناسه snapshot سراسری، زمان مشاهده مجدد، زمان retry و سایر metadata صرفاً ممیزی را کنار می‌گذارد. اگر کلید و payload canonical یکسان‌اند، عملیات no-op است حتی اگر envelope provenance متفاوت باشد؛ اگر payload canonical متفاوت است، integrity conflict و بدون overwrite.
+2. تشخیص duplicate بر اساس `idempotency_key` پیش از CAS روی stream_head انجام می‌شود: اگر کلید از قبل وجود داشته باشد و `canonical_event_payload` یکسان باشد، عملیات no-op است و هیچ sequence/version جدیدی تخصیص نمی‌یابد، حتی اگر expected head مربوط به retry قدیمی باشد یا envelope provenance متفاوت باشد؛ اگر کلید یکسان و payload canonical متفاوت باشد، integrity conflict و بدون overwrite. فقط اگر کلید قبلاً وجود نداشته باشد، کنترل CAS و append جدید اجرا می‌شود. payload معنایی، شناسه snapshot سراسری، زمان مشاهده مجدد، زمان retry و سایر metadata صرفاً ممیزی را کنار می‌گذارد.
 3. replay فقط event log پذیرفته‌شده را با `stream_sequence` بازسازی می‌کند؛ replay هیچ رویدادی را دوباره append نمی‌کند.
 4. `PIVOT_CONFIRMED` برای هر انتقال مشخص فقط یک کلید دارد. تکرار همان انتقال همان کلید و همان نسخه قبلی را می‌سازد؛ رویداد تکراری یا transition موازی پذیرفته نمی‌شود.
 5. `PIVOT_INVALIDATED` فقط با expected version جاری و شواهد مؤثرِ ناسازگار پذیرفته می‌شود. ثبت Invalidation قدیمی پس از یک انتقال جدید ممنوع است.
@@ -814,7 +814,7 @@ T146 باید canonical JSON، canonical bytes/Hex و SHA-256 را مستقل as
 - **T147 — golden fixture negative control:** تغییر یک byte، حذف null، تغییر Decimal یا prefix باید expected JSON/bytes یا digest را تغییر دهد؛ مقایسه صرف دو Hash تولیدشده توسط خود implementation کافی نیست.
 - **T148 — تکمیل generation بازشده:** پس از M30 و تکمیل R شاهد، PIVOT_RECONFIRMED از PENDING_CONFIRMATION به CONFIRMED در همان generation پذیرفته شود؛ generation_no افزایش اضافی نداشته باشد و invalidates_generation_id به نسل قبلی متصل بماند.
 - **T149 — رد Reconfirmed زودرس:** همان fixture T148 با R ناقص (تنها guard نقض‌شده) اجرا شود؛ parent_generation_id و invalidates_generation_id معتبر بمانند؛ هیچ event پذیرفته‌شده و هیچ تغییر sequence/version/projection رخ ندهد.
-- **T150 — UNSEEN مستقیم به NO_PIVOT:** مرکز CLOSED/نهایی/معتبر، L شاهد چپ کافی، کیفیت و ترتیب معتبر و بدون Gap، و یک شاهد راست بسته/معتبر با High/Low ناقض شرط اکید؛ رویداد PIVOT_REJECTED به NO_PIVOT پذیرفته شود.
+- **T150 — UNSEEN مستقیم به NO_PIVOT:** آزمون پارامتری با دو fixture مستقل اجرا شود: (A) یک شاهد چپ بسته/معتبر نامساوی سمت چپ را نقض کند؛ (B) یک شاهد راست بسته/معتبر نامساوی اکید سمت راست را نقض کند. در هر دو fixture مرکز CLOSED/نهایی/معتبر، L تاریخچه کافی، کیفیت/ترتیب معتبر و نبود Gap برقرار باشد؛ رویداد PIVOT_REJECTED به NO_PIVOT پذیرفته شود.
 - **T151 — رد M42 با کنترل منفی:** همان fixture T150 با تنها تغییر شاهد راست به مقداری که شرط اکید را نقض نمی‌کند اجرا شود؛ M42 رد شود و هیچ event، sequence، state_version یا projection تغییر نکند.
 
 ### خواص سراسری (Property / Regression)
