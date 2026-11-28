@@ -351,11 +351,11 @@ event_id = idempotency_key
 4. `null` با فیلد غایب متفاوت است: nullable صریح با null serialise می‌شود و فیلد غایب حذف می‌شود؛ schema اجباری/اختیاری/nullable را تعیین می‌کند.
 5. قواعد دقیق escape رشته: `"` و `\\` escape می‌شوند؛ کنترل‌کاراکترهای U+0000 تا U+001F با escape کوتاه استاندارد (`\\b`, `\\f`, `\\n`, `\\r`, `\\t`) یا `\\u00xx` با hex کوچک‌حرف serialise می‌شوند؛ سایر Unicodeها مستقیم به UTF-8 نوشته می‌شوند؛ `/` escape نمی‌شود. هیچ فضای خالی بین tokenهای JSON مجاز نیست.
 6. timestampها UTC و RFC 3339 با precision ثابت schema هستند؛ timezoneهای معادل یک نمایش canonical دارند و precision بی‌صدا تغییر نمی‌کند.
-6. آرایه‌ها ترتیب معنایی خود را حفظ می‌کنند؛ setهای بدون ترتیب با مرتب‌سازی lexicographic بایت‌های canonical هر عضو مرتب می‌شوند؛ عضو تکراری در set رد می‌شود؛ iteration order یک set/map ممنوع است.
-7. Boolean/null با literalهای استاندارد JSON؛ NaN و Infinity ممنوع.
-8. SHA-256 روی domain prefix نسخه‌دار و canonical bytes؛ digest به hex کوچک‌حرف ذخیره می‌شود. نمونه prefixها: `BASE001:PIVOT_ID:v1\0`، `BASE001:EVENT_IDENTITY:v1\0`، `BASE001:EFFECTIVE_WINDOW:v1\0`.
-9. event identity/payload، parameter manifest، pivot identity و effective window fingerprint همین قواعد را با schema و domain prefix مختص خود استفاده می‌کنند.
-10. raw source value و canonical representation هر دو برای ممیزی نگهداری می‌شوند؛ canonicalization مقدار خام را overwrite نمی‌کند.
+7. آرایه‌ها ترتیب معنایی خود را حفظ می‌کنند؛ setهای بدون ترتیب با مرتب‌سازی lexicographic بایت‌های canonical هر عضو مرتب می‌شوند؛ عضو تکراری در set رد می‌شود؛ iteration order یک set/map ممنوع است.
+8. Boolean/null با literalهای استاندارد JSON؛ NaN و Infinity ممنوع.
+9. SHA-256 روی domain prefix نسخه‌دار و canonical bytes؛ digest به hex کوچک‌حرف ذخیره می‌شود. نمونه prefixها: `BASE001:PIVOT_ID:v1\0`، `BASE001:EVENT_IDENTITY:v1\0`، `BASE001:EFFECTIVE_WINDOW:v1\0`.
+10. event identity/payload، parameter manifest، pivot identity و effective window fingerprint همین قواعد را با schema و domain prefix مختص خود استفاده می‌کنند؛
+11. raw source value و canonical representation هر دو برای ممیزی نگهداری می‌شوند؛ canonicalization مقدار خام را overwrite نمی‌کند.
 
 مثال: `110.0` و `110.00` هر دو به `"110"` می‌رسند؛ null و absence متفاوت‌اند؛ objectهای دارای ترتیب کلید ورودی متفاوت canonical bytes یکسان دارند؛ آرایه‌ها فقط در صورت تعریف set بدون ترتیب canonical-sort می‌شوند.
 
