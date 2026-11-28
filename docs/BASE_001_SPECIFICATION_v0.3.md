@@ -118,16 +118,17 @@ High و Low هر کندل مستقل بررسی می‌شوند. یک کندل �
 
 این سه حالت نباید با یک status/reason واحد ادغام شوند.
 
-**CANDIDATE (کاندیدای موقت):**
-- کندل مبدأ و L کندل سمت چپ بسته و معتبرند.
-- تمام کندل‌های سمت راست که تا این لحظه واقعاً بسته و معتبر شده‌اند، شرط هندسی را نقض نکرده‌اند.
-- هنوز هیچ تناقضی از سمت راست مشاهده نشده است.
-- اما تعداد R کندل سمت راستِ بسته و معتبر هنوز کامل نشده است.
+**CANDIDATE (مرحله آغازین کاندیدای موقت):**
+- کندل مبدأ و L کندل سمت چپ بسته و معتبرند و شرط هندسی سمت چپ برقرار است.
+- در این وضعیت هنوز هیچ شاهد سمت راستی در stream ارزیابی این Pivot پردازش نشده است؛ بنابراین CANDIDATE یک مرحله آغازینِ ثبت/ارزیابی است، نه ادعای نبودن داده سمت راست در منبع.
+- داده سمت راست ممکن است از قبل در snapshot منبع موجود و حتی بسته/معتبر باشد؛ تا زمانی که شاهد مربوط با انتقال مستقل M10 وارد پیشرفت state stream نشده، وضعیت آغازین CANDIDATE مجاز است.
+- هیچ شاهد راستِ پردازش‌شده‌ای نباید شرط هندسی را نقض کرده باشد. اگر شاهد ناقض از قبل در ورودی ارزیابی شناخته شده است، مسیر رد متناظر باید اجرا شود و CANDIDATE ثبت نشود.
+- CANDIDATE مرحله‌ای گذرا در زنجیره append است؛ پس از پردازش نخستین شاهد راست، باید به PENDING_CONFIRMATION یا در صورت تکمیل R به وضعیت بعدی مجاز برسد.
 
 **PENDING_CONFIRMATION:**
-- همان کاندیدای هندسی موقت است که حداقل یک شاهد سمت راست دریافت شده، ولی تعداد R شاهد بسته و معتبر هنوز تکمیل نشده است؛ یا کندل(های) سمت راست موجود هنوز بازند.
+- حداقل یک شاهد سمت راست در stream ارزیابی Pivot پردازش شده، اما هنوز R شاهد متوالیِ بسته و معتبر تکمیل نشده است؛ یا شاهد(های) لازم موجود در منبع هنوز بازند و قابل مصرف هندسی نیستند.
 - CANDIDATE و PENDING_CONFIRMATION هر دو غیرقطعی‌اند و هیچ‌کدام نباید به‌عنوان Swing تأییدشده، مبنای سطح قطعی یا سیگنال ورود استفاده شوند.
-- برای ساده‌سازی جریان، اگر هنوز هیچ کندل سمت راست واجد شرایطی مشاهده نشده باشد وضعیت `CANDIDATE` و پس از مشاهده اولین شاهد سمت راستِ باز/بسته اما بدون تناقض وضعیت `PENDING_CONFIRMATION` است. این تفکیک صرفاً وضعیت پیشرفت ارزیابی است، نه تفاوت در اعتبار ساختاری.
+- «مشاهده‌شدن» در این تعریف به معنی پردازش/پذیرش شاهد در زنجیره ارزیابی Pivot است، نه صرفاً وجود رکورد آن در snapshot منبع. این تمایز اجازه می‌دهد M04 وضعیت آغازین را ثبت کند و M10/M14 شواهد موجود را در appendهای مستقل و مرتب پردازش کنند.
 
 **رد فوری کاندیدا:** هر شاهد سمت راست که بسته و معتبر باشد و نامساوی لازم را نقض کند، همان لحظه کاندیدا را به `NO_PIVOT` می‌برد؛ منتظر تکمیل بقیه R کندل نمی‌مانیم. برای Swing High، هر High سمت راست بزرگ‌تر یا مساوی High کاندید، شرط اکید سمت راست را نقض می‌کند. برای Swing Low، هر Low سمت راست کوچک‌تر یا مساوی Low کاندید شرط اکید سمت راست را نقض می‌کند. برابری در سمت چپ طبق فرمول مجاز است.
 
@@ -334,7 +335,7 @@ event_id = idempotency_key
 | M01 | UNSEEN | PIVOT_HISTORY_INSUFFICIENT | INSUFFICIENT_HISTORY | کیفیت/ترتیب معتبر و Gap داخلی وجود ندارد؛ کمتر از L کندل چپ در مرز تاریخچه در دسترس است |
 | M02 | UNSEEN | PIVOT_WAITING_FOR_CENTER_CLOSE | WAITING_FOR_CENTER_CLOSE | کیفیت/ترتیب/Gap مانع نیست؛ L تاریخچه چپ کافی است؛ lifecycle مرکز صریحاً OPEN و کیفیت موقت معتبر است |
 | M03 | UNSEEN | PIVOT_EVALUATION_BLOCKED | BLOCKED_DATA | quality داده نامعتبر است؛ fixture فاقد Gap داخلی و دارای ترتیب و metadata معتبر است؛ این مانع بر history و lifecycle مقدم است |
-| M04 | UNSEEN | PIVOT_CANDIDATE_OBSERVED | CANDIDATE | کیفیت/ترتیب معتبر؛ L شاهد چپ کافی؛ مرکز CLOSED و معتبر؛ هندسه کاندید برقرار و هیچ شاهد راستِ بسته/معتبرِ ناقضی وجود ندارد؛ حتی اگر شواهد راست از قبل موجود باشند، این وضعیت آغازین ثبت می‌شود و پیشرفت بعدی با M10/M14 در appendهای جدا انجام می‌شود |
+| M04 | UNSEEN | PIVOT_CANDIDATE_OBSERVED | CANDIDATE | کیفیت/ترتیب معتبر؛ L شاهد چپ کافی؛ مرکز CLOSED و معتبر؛ شرط هندسی سمت چپ برقرار و هیچ شاهد راستِ ناقضی در داده مؤثر شناخته نشده است؛ M04 فقط مرحله آغازین stream ارزیابی را ثبت می‌کند و وجود شواهد راست در snapshot منبع را انکار نمی‌کند؛ هر شاهد راست موجود در append مستقل بعدی با M10 و سپس در صورت R کامل با M14 پردازش می‌شود |
 | M05 | INSUFFICIENT_HISTORY | PIVOT_CANDIDATE_OBSERVED | CANDIDATE | L تاریخچه چپ تکمیل، شرط هندسی سمت چپ برقرار، داده معتبر و مرکز CLOSED/نهایی است؛ هیچ کندل سمت راست هنوز مشاهده نشده است |
 | M06 | INSUFFICIENT_HISTORY | PIVOT_CONFIRMATION_PENDING | PENDING_CONFIRMATION | L تاریخچه چپ تکمیل و شرط هندسی سمت چپ برقرار، مرکز CLOSED/معتبر است؛ دست‌کم یک کندل سمت راست مشاهده شده اما R شاهد بسته/معتبر کامل نیست و هیچ شاهدی نامساوی متناظر را نقض نمی‌کند |
 | M07 | INSUFFICIENT_HISTORY | PIVOT_EVALUATION_BLOCKED | BLOCKED_DATA | داده تازه quality نامعتبر دارد؛ Gap داخلی وجود ندارد و ترتیب/metadata معتبر است |
@@ -506,7 +507,8 @@ quality نامعتبر یا Gap هرگز با برچسب کمبود history یا
 **آزمون مورد انتظار T157 — تفکیک Gap از کندل باز:** اگر کندل مورد انتظار در توالی وجود ندارد، علت `MISSING_EXPECTED_BAR`/`GAP_UNRESOLVED` باشد، نه CENTER_BAR_OPEN. پیش از موعد مورد انتظار، Pending مجاز است؛ پس از موعد مصوب DATA-001/HIST-002، BLOCKED_DATA با علت Gap ثبت می‌شود.
 
 **آزمون‌های تکمیلی:**
-- **T158 — ماتریس انتقال:** رد Pending فقط با `PIVOT_REJECTED → NO_PIVOT` پذیرفته شود؛ `PENDING_CONFIRMATION → PIVOT_INVALIDATED` و `CANDIDATE → PIVOT_CONFIRMED` رد شوند.
+- **T158 — نمونه‌های ماتریس انتقال:** `PENDING_CONFIRMATION → PIVOT_INVALIDATED` و `CANDIDATE → PIVOT_CONFIRMED` رد شوند؛ این دو نمونه به‌تنهایی جایگزین آزمون جامع guard نیستند.
+- **T169 — exhaustive transition guard:** دامنه محدود و نسخه‌دارِ تمام stateهای مبدأ، event_typeهای تعریف‌شده و stateهای مقصد از همین سند ساخته شود. برای هر سه‌تایی `(from_state, event_type, to_state)`، پذیرش فقط وقتی مجاز است که دقیقاً یک ردیف متناظر M01–M45 وجود داشته باشد و تمام guardهای همان ردیف برقرار باشند. تمام سه‌تایی‌های خارج از ماتریس، سه‌تایی‌های دارای بیش از یک ردیف متناظر، event/state ناشناخته و هر ترکیب با generation/fingerprint ناسازگار باید رد شوند. آزمون باید کل حاصل‌ضرب دکارتی دامنه‌ها را enumerate کند، نه چند نمونه دستی؛ برای هر مورد ردشده assert شود Event Log، stream_head، stream_sequence، state_version، generation association و projection بدون تغییر بمانند. آزمون مثبت باید تمام 45 ردیف ماتریس را دقیقاً یک‌بار به‌عنوان allowlist پوشش دهد.
 - **T159 — audit-only:** `PIVOT_REEVALUATION_COMPLETED`، stream_sequence را افزایش دهد اما state_version را ثابت نگه دارد؛ رویداد بعدی به event_id آن متصل شود.
 - **T160 — canonicalization:** object با ترتیب کلید متفاوت، Decimalهای معادل و timestampهای UTC معادل باید canonical bytes و SHA-256 یکسان بسازند؛ raw values حفظ شوند.
 - **T161 — null/absence و collection:** فیلد غایب با null متفاوت باشد؛ آرایه مرتب و set بدون ترتیب مطابق schema canonical شوند؛ payload معنایی متفاوت Hash متفاوت بسازد.
@@ -714,7 +716,7 @@ Highها و Lowها باید مستقل ارزیابی شوند. اگر هر د�
 | T45 | ارزیابی UNSEEN با کیفیت نامعتبر و lifecycle=OPEN | BLOCKED_DATA بر WAITING_FOR_CENTER_CLOSE اولویت دارد |
 | T46 | ارزیابی UNSEEN با L ناکافی و مرکز OPEN معتبر | INSUFFICIENT_HISTORY بر WAITING_FOR_CENTER_CLOSE اولویت دارد |
 | T47 | ارزیابی UNSEEN با L کافی، مرکز CLOSED و شاهد راست ناقض | PIVOT_REJECTED → NO_PIVOT از مسیر M42؛ generation همان event ایجاد و خاتمه می‌یابد |
-| T48 | ارزیابی UNSEEN با R شاهد کامل و بدون تناقض از قبل موجود | زنجیره مستقل M04 → M10 → M14؛ سه append ترتیبی، بدون پرش مستقیم |
+| T48 | ارزیابی UNSEEN با R شاهد کامل و بدون تناقض از قبل موجود در snapshot منبع | M04 ابتدا فقط مرحله آغازین CANDIDATE را ثبت کند؛ سپس M10 نخستین شاهد راست را به PENDING پردازش کند و M14 پس از پردازش تکمیل R، CONFIRMED را ثبت کند؛ سه append ترتیبی و بدون ادعای نبود داده راست در منبع |
 | T49 | ثبت audit-only در UNSEEN | stream_sequence افزایش، state_version صفر و generation_id تهی باقی بماند |
 | T50 | audit-only و سپس رویداد state-changing | event دوم به previous_event_id audit وصل شود؛ expected sequence افزایش یابد و state_version فقط در رویداد دوم تغییر کند |
 | T51 | crash قبل از commit Event Store | نه event و نه stream_head تغییر کند؛ retry یک append موفق داشته باشد |
@@ -768,7 +770,7 @@ Highها و Lowها باید مستقل ارزیابی شوند. اگر هر د�
 | M37 | T92 | T132 | در T132 فقط Gap داخلی unresolved به پیوستگی معتبر تغییر کند؛ تغییر مؤثر و quality/ترتیب ثابت بمانند |
 | M38 | T93 | T133 | در T133 فقط source-coverage/history boundary به عقب برگردد تا L کندل چپ فراهم شود؛ تغییر مؤثر و نبود slot داخلی مفقود ثابت بمانند |
 | M39 | T94 | T134 | در T134 به‌صورت subcaseهای مستقل، هر بار فقط یکی از این guardها نقض شود: successor وجود نداشته باشد؛ یا pivot_id جانشین مستقل نباشد؛ یا رابطه supersedes صریح وجود نداشته باشد. سایر دو guard در هر subcase معتبر بمانند |
-| M40 | T95 | T135 | در T135 فقط state_version توسط audit-only افزایش یابد؛ state مبدأ، sequence، event linkage و generation association معتبر بمانند |
+| M40 | T95 | T135 | کنترل منفی: درخواست ثبت `PIVOT_REEVALUATION_COMPLETED` با resulting_state_version = expected_previous_state_version + 1، درحالی‌که سایر فیلدها و head معتبرند. append باید به‌علت تغییر غیرمجاز state_version رد شود؛ هیچ event یا تغییر stream_head/stream_sequence/state_version/projection/applied-cursor پذیرفته نشود. آزمون مثبت T95 باید در مقابل ثابت‌ماندن state_version و افزایش دقیقاً یک‌واحدی stream_sequence را اثبات کند |
 | M41 | T148 | T149 | در T149 فقط شرط R کامل نقض شود؛ parent_generation_id و invalidates_generation_id معتبر بمانند |
 | M42 | T47, T150 | T151 | T47 شاهد راست ناقض را می‌آزماید؛ T150 دو fixture مثبت مستقل برای نقض فقط سمت چپ و فقط سمت راست دارد؛ T151 برای هر fixture فقط همان شاهد ناقض را به مقدار غیرناقض تغییر می‌دهد و سایر داده‌ها ثابت می‌مانند |
 | M43 | T163 | T164 | در T164 فقط شاهد هندسی ناقض به مقداری تغییر کند که نامساوی متناظر را رعایت کند؛ fingerprint جدید و سایر شروط ثابت بمانند |
