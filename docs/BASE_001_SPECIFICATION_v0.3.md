@@ -486,24 +486,24 @@ quality نامعتبر یا Gap هرگز با برچسب کمبود history یا
 
 **آزمون مورد انتظار T33:** پس از Invalidation واقعی، generation قبلی پایان یابد. با داده مؤثر جدید، نسل بعدی با identity جدید ساخته شود؛ اگر شواهد کامل است PIVOT_RECONFIRMED و اگر ناقص است PIVOT_GENERATION_REOPENED به وضعیت Pending/Candidate/Blocked/Insufficient/Waiting ثبت شود. replay هر انتقال duplicate نسازد.
 
-**آزمون مورد انتظار T45 — Revision سراسری نامرتبط:** یک Pivot Confirmed با `effective_window_fingerprint=W-A` در `data_revision_id=R100` ثبت شود. سپس revision سراسری به R101 تغییر کند، در حالی که تمام داده و metadata مؤثر پنجره بدون تغییر مانده‌اند. اجرای مجدد باید همان `idempotency_key` و همان `canonical_event_payload` را تولید کند؛ فقط envelope provenance می‌تواند R101 را نشان دهد. عملیات باید no-op باشد، integrity conflict رخ ندهد و تعداد `PIVOT_CONFIRMED` افزایش نیابد.
+**آزمون مورد انتظار T152 — Revision سراسری نامرتبط:** یک Pivot Confirmed با `effective_window_fingerprint=W-A` در `data_revision_id=R100` ثبت شود. سپس revision سراسری به R101 تغییر کند، در حالی که تمام داده و metadata مؤثر پنجره بدون تغییر مانده‌اند. اجرای مجدد باید همان `idempotency_key` و همان `canonical_event_payload` را تولید کند؛ فقط envelope provenance می‌تواند R101 را نشان دهد. عملیات باید no-op باشد، integrity conflict رخ ندهد و تعداد `PIVOT_CONFIRMED` افزایش نیابد.
 
-**آزمون مورد انتظار T46 — Revision مؤثر پنجره:** پس از T45، OHLC یا کیفیت یکی از کندل‌های مؤثر پنجره تغییر کند و fingerprint به W-B تبدیل شود. سیستم باید reevaluation را اجرا کند؛ اگر انتقال وضعیت جاری تغییر نمی‌کند، Confirmed تکراری نسازد. اگر ابتدا Invalidation و سپس reconfirmation واقعی رخ دهد، Confirmed جدید باید transition_id و previous_state_version جدید داشته باشد و replay آن duplicate نسازد.
+**آزمون مورد انتظار T153 — Revision مؤثر پنجره:** پس از T152، OHLC یا کیفیت یکی از کندل‌های مؤثر پنجره تغییر کند و fingerprint به W-B تبدیل شود. سیستم باید reevaluation را اجرا کند؛ اگر انتقال وضعیت جاری تغییر نمی‌کند، Confirmed تکراری نسازد. اگر ابتدا Invalidation و سپس reconfirmation واقعی رخ دهد، Confirmed جدید باید transition_id و previous_state_version جدید داشته باشد و replay آن duplicate نسازد.
 
-**آزمون مورد انتظار T47 — رقابت Confirmation/Reject:** دو worker با `expected_previous_state_version=N` و وضعیت جاری `PENDING_CONFIRMATION` هم‌زمان درخواست Confirmed و `PIVOT_REJECTED` با fingerprintهای مؤثر متفاوت بدهند. حداکثر یکی CAS موفق دارد. اگر Reject برنده شود، Confirmed stale رد می‌شود. اگر Confirmed برنده شود، worker ردکننده باید stream_head و revision را دوباره بخواند؛ فقط در صورت جدیدتر بودن revision طبق HIST-002 و تأیید مجدد تناقض روی fingerprint جدید، `PIVOT_INVALIDATED` مجاز است. fingerprint یکسان با verdict متناقض باید integrity conflict باشد؛ ترتیب revision نامعلوم باید `BLOCKED_DATA/REVISION_ORDER_UNRESOLVED` بدهد، نه invalidation. هیچ دو رویدادی با predecessor/sequence متناقض پذیرفته نشوند.
+**آزمون مورد انتظار T154 — رقابت Confirmation/Reject:** دو worker با `expected_previous_state_version=N` و وضعیت جاری `PENDING_CONFIRMATION` هم‌زمان درخواست Confirmed و `PIVOT_REJECTED` با fingerprintهای مؤثر متفاوت بدهند. حداکثر یکی CAS موفق دارد. اگر Reject برنده شود، Confirmed stale رد می‌شود. اگر Confirmed برنده شود، worker ردکننده باید stream_head و revision را دوباره بخواند؛ فقط در صورت جدیدتر بودن revision طبق HIST-002 و تأیید مجدد تناقض روی fingerprint جدید، `PIVOT_INVALIDATED` مجاز است. fingerprint یکسان با verdict متناقض باید integrity conflict باشد؛ ترتیب revision نامعلوم باید `BLOCKED_DATA/REVISION_ORDER_UNRESOLVED` بدهد، نه invalidation. هیچ دو رویدادی با predecessor/sequence متناقض پذیرفته نشوند.
 
-**آزمون مورد انتظار T48 — رویداد قدیمی پس از رویداد جدید:** ابتدا Invalidation با نسخه N+1 پذیرفته شود؛ سپس retry/replay یک Confirmed قدیمی که expected=N دارد برسد. اگر همان event_id قبلاً در log است، no-op؛ در غیر این صورت stale-transition conflict و عدم تغییر projection. وضعیت جاری نباید به Confirmed قدیمی برگردد.
+**آزمون مورد انتظار T155 — رویداد قدیمی پس از رویداد جدید:** ابتدا Invalidation با نسخه N+1 پذیرفته شود؛ سپس retry/replay یک Confirmed قدیمی که expected=N دارد برسد. اگر همان event_id قبلاً در log است، no-op؛ در غیر این صورت stale-transition conflict و عدم تغییر projection. وضعیت جاری نباید به Confirmed قدیمی برگردد.
 
-**آزمون مورد انتظار T49 — تفکیک lifecycle از کیفیت:** کندل مبدأ OPEN با کیفیت موقت قابل‌اعتماد باید `WAITING_FOR_CENTER_CLOSE` بدهد. fixture جدا با CLOSED و High نامعتبر/NaN یا timestamp ناسازگار باید `BLOCKED_DATA` با علت دقیق بدهد. پس از بسته‌شدن کندل اول، OHLC نهایی دوباره اعتبارسنجی شود.
+**آزمون مورد انتظار T156 — تفکیک lifecycle از کیفیت:** کندل مبدأ OPEN با کیفیت موقت قابل‌اعتماد باید `WAITING_FOR_CENTER_CLOSE` بدهد. fixture جدا با CLOSED و High نامعتبر/NaN یا timestamp ناسازگار باید `BLOCKED_DATA` با علت دقیق بدهد. پس از بسته‌شدن کندل اول، OHLC نهایی دوباره اعتبارسنجی شود.
 
-**آزمون مورد انتظار T50 — تفکیک Gap از کندل باز:** اگر کندل مورد انتظار در توالی وجود ندارد، علت `MISSING_EXPECTED_BAR`/`GAP_UNRESOLVED` باشد، نه CENTER_BAR_OPEN. پیش از موعد مورد انتظار، Pending مجاز است؛ پس از موعد مصوب DATA-001/HIST-002، BLOCKED_DATA با علت Gap ثبت می‌شود.
+**آزمون مورد انتظار T157 — تفکیک Gap از کندل باز:** اگر کندل مورد انتظار در توالی وجود ندارد، علت `MISSING_EXPECTED_BAR`/`GAP_UNRESOLVED` باشد، نه CENTER_BAR_OPEN. پیش از موعد مورد انتظار، Pending مجاز است؛ پس از موعد مصوب DATA-001/HIST-002، BLOCKED_DATA با علت Gap ثبت می‌شود.
 
 **آزمون‌های تکمیلی:**
-- **T51 — ماتریس انتقال:** رد Pending فقط با `PIVOT_REJECTED → NO_PIVOT` پذیرفته شود؛ `PENDING_CONFIRMATION → PIVOT_INVALIDATED` و `CANDIDATE → PIVOT_CONFIRMED` رد شوند.
-- **T52 — audit-only:** `PIVOT_REEVALUATION_COMPLETED`، stream_sequence را افزایش دهد اما state_version را ثابت نگه دارد؛ رویداد بعدی به event_id آن متصل شود.
-- **T53 — canonicalization:** object با ترتیب کلید متفاوت، Decimalهای معادل و timestampهای UTC معادل باید canonical bytes و SHA-256 یکسان بسازند؛ raw values حفظ شوند.
-- **T54 — null/absence و collection:** فیلد غایب با null متفاوت باشد؛ آرایه مرتب و set بدون ترتیب مطابق schema canonical شوند؛ payload معنایی متفاوت Hash متفاوت بسازد.
-- **T55 — رقابت sequence/version:** دو worker هم‌زمان، یکی وضعیت‌گذار و دیگری audit-only، باید append اتمیک و زنجیره previous_event_id یکتا بسازند؛ state_version فقط برای transition افزایش یابد.
+- **T158 — ماتریس انتقال:** رد Pending فقط با `PIVOT_REJECTED → NO_PIVOT` پذیرفته شود؛ `PENDING_CONFIRMATION → PIVOT_INVALIDATED` و `CANDIDATE → PIVOT_CONFIRMED` رد شوند.
+- **T159 — audit-only:** `PIVOT_REEVALUATION_COMPLETED`، stream_sequence را افزایش دهد اما state_version را ثابت نگه دارد؛ رویداد بعدی به event_id آن متصل شود.
+- **T160 — canonicalization:** object با ترتیب کلید متفاوت، Decimalهای معادل و timestampهای UTC معادل باید canonical bytes و SHA-256 یکسان بسازند؛ raw values حفظ شوند.
+- **T161 — null/absence و collection:** فیلد غایب با null متفاوت باشد؛ آرایه مرتب و set بدون ترتیب مطابق schema canonical شوند؛ payload معنایی متفاوت Hash متفاوت بسازد.
+- **T162 — رقابت sequence/version:** دو worker هم‌زمان، یکی وضعیت‌گذار و دیگری audit-only، باید append اتمیک و زنجیره previous_event_id یکتا بسازند؛ state_version فقط برای transition افزایش یابد.
 
 
 جزئیات فنی atomic uniqueness، serialization و ذخیره‌سازی در این سند قرارداد رفتاری است، نه انتخاب فناوری یا طراحی کد؛ انتخاب backend و schema ذخیره‌سازی خارج از دامنه BASE-001 است.
@@ -706,6 +706,7 @@ Highها و Lowها باید مستقل ارزیابی شوند. اگر هر د�
 | T44 | R شاهد سمت راست بسته و معتبر بدون نقض شرط | فقط پس از تکمیل R شاهد، یک Confirmed ثبت شود |
 | T45 | ارزیابی UNSEEN با کیفیت نامعتبر و lifecycle=OPEN | BLOCKED_DATA بر WAITING_FOR_CENTER_CLOSE اولویت دارد |
 | T46 | ارزیابی UNSEEN با L ناکافی و مرکز OPEN معتبر | INSUFFICIENT_HISTORY بر WAITING_FOR_CENTER_CLOSE اولویت دارد |
+| T47 | ارزیابی UNSEEN با L کافی، مرکز CLOSED و شاهد راست ناقض | PIVOT_REJECTED → NO_PIVOT از مسیر M42؛ generation همان event ایجاد و خاتمه می‌یابد |
 | T48 | ارزیابی UNSEEN با R شاهد کامل و بدون تناقض از قبل موجود | زنجیره مستقل M04 → M10 → M14؛ سه append ترتیبی، بدون پرش مستقیم |
 | T49 | ثبت audit-only در UNSEEN | stream_sequence افزایش، state_version صفر و generation_id تهی باقی بماند |
 | T50 | audit-only و سپس رویداد state-changing | event دوم به previous_event_id audit وصل شود؛ expected sequence افزایش یابد و state_version فقط در رویداد دوم تغییر کند |
@@ -762,7 +763,7 @@ Highها و Lowها باید مستقل ارزیابی شوند. اگر هر د�
 | M39 | T94 | T134 | آزمون پارامتری برای هر یک از شش وضعیت مبدأ؛ در هر subcase فقط وجود successor معتبر با pivot_id مستقل و رابطه جانشینی صریح نقض شود |
 | M40 | T95 | T135 | در T135 فقط state_version توسط audit-only افزایش یابد؛ state مبدأ، stream sequence و generation linkage معتبر بمانند |
 | M41 | T148 | T149 | در T149 فقط شرط R کامل نقض شود؛ parent_generation_id و invalidates_generation_id معتبر بمانند |
-| M42 | T150 | T151 | T150 دو fixture مثبت مستقل دارد: (A) نقض فقط از شاهد چپ و (B) نقض فقط از شاهد راست؛ T151 برای هر fixture فقط همان شاهد ناقض را به مقدار غیرناقض تغییر می‌دهد و سایر داده‌ها ثابت می‌مانند |
+| M42 | T47, T150 | T151 | T47 شاهد راست ناقض را می‌آزماید؛ T150 دو fixture مثبت مستقل برای نقض فقط سمت چپ و فقط سمت راست دارد؛ T151 برای هر fixture فقط همان شاهد ناقض را به مقدار غیرناقض تغییر می‌دهد و سایر داده‌ها ثابت می‌مانند |
 
 **آزمون‌های مستقل اصلاح تاریخی، Gap، crash و رقابت:**
 
