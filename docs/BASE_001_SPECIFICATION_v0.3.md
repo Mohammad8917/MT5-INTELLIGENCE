@@ -347,11 +347,11 @@ event_id = idempotency_key
 
 1. UTF-8 بدون BOM و بدون whitespace خارج از رشته‌ها؛ serialization نسخه‌دار با `canonicalization_schema` اجباری است.
 2. JSON canonical با کلیدهای object مرتب‌شده بر اساس ترتیب Unicode scalar code point پس از NFC است. همه کلیدها ابتدا NFC می‌شوند؛ اگر دو کلید پس از NFC یکسان شوند، ورودی رد می‌شود. رشته‌ها NFC می‌شوند و raw source جداگانه حفظ می‌شود.
-3. قیمت و اعداد اعشاری هرگز JSON number یا binary float نیستند؛ به‌صورت رشته Decimal canonical بدون علامت مثبت، leading zero غیرضروری یا trailing zero غیرمعنادار serialise می‌شوند؛ صفر `"0"` و `-0` نیز `"0"` است. JSON number فقط برای integerهای در بازه signed 64-bit مجاز است؛ نمایش آن base-10، بدون leading zero، بدون exponent و با `-0` canonical برابر `0` است. integer خارج از این بازه باید به رشته decimal schema-defined تبدیل شود.
+3. قیمت و اعداد اعشاری هرگز JSON number یا binary float نیستند؛ به‌صورت رشته Decimal canonical با نقطه اعشاری `.`، بدون exponent، علامت مثبت، leading zero غیرضروری یا trailing zero غیرمعنادار serialise می‌شوند؛ صفر `"0"` و `-0` نیز `"0"` است. JSON number فقط برای integerهای در بازه signed 64-bit مجاز است؛ نمایش آن base-10، بدون leading zero، بدون exponent و با `-0` canonical برابر `0` است. integer خارج از این بازه باید به رشته decimal schema-defined تبدیل شود.
 4. `null` با فیلد غایب متفاوت است: nullable صریح با null serialise می‌شود و فیلد غایب حذف می‌شود؛ schema اجباری/اختیاری/nullable را تعیین می‌کند.
 5. قواعد دقیق escape رشته: `"` و `\\` escape می‌شوند؛ کنترل‌کاراکترهای U+0000 تا U+001F با escape کوتاه استاندارد (`\\b`, `\\f`, `\\n`, `\\r`, `\\t`) یا `\\u00xx` با hex کوچک‌حرف serialise می‌شوند؛ سایر Unicodeها مستقیم به UTF-8 نوشته می‌شوند؛ `/` escape نمی‌شود. هیچ فضای خالی بین tokenهای JSON مجاز نیست.
-5. timestampها UTC و RFC 3339 با precision ثابت schema هستند؛ timezoneهای معادل یک نمایش canonical دارند و precision بی‌صدا تغییر نمی‌کند.
-6. آرایه‌ها ترتیب معنایی خود را حفظ می‌کنند؛ setهای بدون ترتیب با کلید canonical عضوها مرتب می‌شوند؛ iteration order یک set/map ممنوع است.
+6. timestampها UTC و RFC 3339 با precision ثابت schema هستند؛ timezoneهای معادل یک نمایش canonical دارند و precision بی‌صدا تغییر نمی‌کند.
+6. آرایه‌ها ترتیب معنایی خود را حفظ می‌کنند؛ setهای بدون ترتیب با مرتب‌سازی lexicographic بایت‌های canonical هر عضو مرتب می‌شوند؛ عضو تکراری در set رد می‌شود؛ iteration order یک set/map ممنوع است.
 7. Boolean/null با literalهای استاندارد JSON؛ NaN و Infinity ممنوع.
 8. SHA-256 روی domain prefix نسخه‌دار و canonical bytes؛ digest به hex کوچک‌حرف ذخیره می‌شود. نمونه prefixها: `BASE001:PIVOT_ID:v1\0`، `BASE001:EVENT_IDENTITY:v1\0`، `BASE001:EFFECTIVE_WINDOW:v1\0`.
 9. event identity/payload، parameter manifest، pivot identity و effective window fingerprint همین قواعد را با schema و domain prefix مختص خود استفاده می‌کنند.
