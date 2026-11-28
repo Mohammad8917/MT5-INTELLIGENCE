@@ -247,11 +247,11 @@ pivot_id = SHA256(canonical_pivot_identity)
 
 - `pivot_id` هویت منطقی ثابتِ نماد canonical، timeframe، کلید کندل مبدأ، نوع HIGH/LOW، parameter_set_id و algorithm_version است؛ revision داده یا generation آن را تغییر نمی‌دهد.
 - هر `pivot_id` دنباله generation مستقل دارد. `generation_no` از 1 شروع و فقط در append اتمیکِ آغاز generation افزایش می‌یابد؛ شمارنده محلی worker و زمان دیواری ممنوع است.
-- generation نخست با اولین رویداد ارزیابی پذیرفته‌شده برای Pivot ایجاد می‌شود؛ از جمله `PIVOT_HISTORY_INSUFFICIENT`، `PIVOT_WAITING_FOR_CENTER_CLOSE`، `PIVOT_EVALUATION_BLOCKED` یا `PIVOT_CANDIDATE_OBSERVED`. `generation_created_at` زمان ثبت همان رویداد آغازگر است، نه زمان وقوع بازار یا revision_effective_time.
+- generation نخست با اولین رویداد ارزیابی state-changing پذیرفته‌شده برای Pivot ایجاد می‌شود؛ از جمله `PIVOT_HISTORY_INSUFFICIENT`، `PIVOT_WAITING_FOR_CENTER_CLOSE`، `PIVOT_EVALUATION_BLOCKED`، `PIVOT_CANDIDATE_OBSERVED` یا `PIVOT_REJECTED` در مسیر M42. در M42 generation ایجاد و در همان event با NO_PIVOT پایان می‌یابد؛ `generation_created_at` و `generation_ended_at` هر دو زمان ثبت همان event هستند. `PIVOT_REEVALUATION_COMPLETED` audit-only generation ایجاد نمی‌کند. زمان generation زمان ثبت event آغازگر است، نه زمان وقوع بازار یا revision_effective_time.
 - `generation_id` از SHA-256 روی domain prefix نسخه‌دار و canonical tuple شامل `pivot_id`، `generation_no`، `parent_generation_id` (برای نسل اول null)، `triggering_transition_identity` و `effective_window_fingerprint` در لحظه آغاز ساخته می‌شود. triggering_transition_identity باید deterministic و پیش از append قابل محاسبه باشد؛ event_id نهایی از همان identity مشتق می‌شود تا چرخه وابستگی ایجاد نشود.
 - generation تا وقتی وضعیت آن `CANDIDATE`، `PENDING_CONFIRMATION`، `WAITING_FOR_CENTER_CLOSE`، `INSUFFICIENT_HISTORY`، `BLOCKED_DATA` یا `CONFIRMED` است فعال می‌ماند. چند اصلاح تاریخی در یک generation فعال، همان نسل را reevaluate می‌کند؛ هر revision یا worker run به‌تنهایی نسل جدید نمی‌سازد.
 - generation فقط با انتقال پذیرفته‌شده به `NO_PIVOT`، `INVALIDATED` یا `SUPERSEDED` پایان می‌یابد. `generation_ended_at` زمان ثبت همان رویداد پایانی است. eventهای نسل پایان‌یافته immutable هستند.
-- `PIVOT_REJECTED` از CANDIDATE/PENDING، generation جاری را با `NO_PIVOT` خاتمه می‌دهد. اگر بعداً داده مؤثر تغییر کند، generation بعدی با `PIVOT_GENERATION_REOPENED` آغاز می‌شود؛ رویداد رد قبلی حذف یا بازنویسی نمی‌شود.
+- `PIVOT_REJECTED` از UNSEEN فقط در مسیر M42 یک generation را ایجاد و همان لحظه با `NO_PIVOT` خاتمه می‌دهد؛ از CANDIDATE/PENDING نیز generation جاری را با `NO_PIVOT` خاتمه می‌دهد. اگر بعداً داده مؤثر تغییر کند، generation بعدی با `PIVOT_GENERATION_REOPENED` آغاز می‌شود؛ رویداد رد قبلی حذف یا بازنویسی نمی‌شود.
 - `PIVOT_INVALIDATED` فقط generation جاری CONFIRMED را خاتمه می‌دهد و باید `invalidates_generation_id` و confirmation event/generation دقیق را ارجاع دهد؛ pivot_id ثابت می‌ماند.
 - پس از INVALIDATED، اگر شواهد برای CONFIRMED کافی نیستند، `PIVOT_GENERATION_REOPENED` نسل N+1 را با یکی از وضعیت‌های CANDIDATE، PENDING_CONFIRMATION، BLOCKED_DATA، INSUFFICIENT_HISTORY یا WAITING_FOR_CENTER_CLOSE آغاز می‌کند؛ اگر R شاهد کامل و معتبر است، `PIVOT_RECONFIRMED` در همان append نسل N+1 را ایجاد و آن را CONFIRMED می‌کند (M34).
 - اگر نسل N+1 قبلاً از مسیر `PIVOT_GENERATION_REOPENED` در وضعیت PENDING_CONFIRMATION ایجاد شده باشد، تکمیل R شاهد با `PIVOT_RECONFIRMED` انجام می‌شود؛ این رویداد همان نسل موجود را CONFIRMED می‌کند و generation_no را افزایش نمی‌دهد (M41). در هر دو مسیر M34 و M41 باید `parent_generation_id` و `invalidates_generation_id` به generation باطل‌شده قبلی اشاره کنند.
@@ -330,7 +330,7 @@ event_id = idempotency_key
 | M01 | UNSEEN | PIVOT_HISTORY_INSUFFICIENT | INSUFFICIENT_HISTORY | کیفیت/ترتیب معتبر و Gap داخلی وجود ندارد؛ کمتر از L کندل چپ در مرز تاریخچه در دسترس است |
 | M02 | UNSEEN | PIVOT_WAITING_FOR_CENTER_CLOSE | WAITING_FOR_CENTER_CLOSE | کیفیت/ترتیب/Gap مانع نیست؛ L تاریخچه چپ کافی است؛ lifecycle مرکز صریحاً OPEN و کیفیت موقت معتبر است |
 | M03 | UNSEEN | PIVOT_EVALUATION_BLOCKED | BLOCKED_DATA | کیفیت نامعتبر، Gap داخلی، ترتیب یا metadata نامعتبر مانع ارزیابی است؛ این شرط بر history و lifecycle مقدم است |
-| M04 | UNSEEN | PIVOT_CANDIDATE_OBSERVED | CANDIDATE | کیفیت/ترتیب معتبر؛ L شاهد چپ کافی؛ مرکز CLOSED و معتبر؛ هنوز هیچ شاهد راست واجد شرایط مشاهده نشده و تناقضی وجود ندارد |
+| M04 | UNSEEN | PIVOT_CANDIDATE_OBSERVED | CANDIDATE | کیفیت/ترتیب معتبر؛ L شاهد چپ کافی؛ مرکز CLOSED و معتبر؛ هندسه کاندید برقرار و هیچ شاهد راستِ بسته/معتبرِ ناقضی وجود ندارد؛ حتی اگر شواهد راست از قبل موجود باشند، این وضعیت آغازین ثبت می‌شود و پیشرفت بعدی با M10/M14 در appendهای جدا انجام می‌شود |
 | M05 | INSUFFICIENT_HISTORY | PIVOT_CANDIDATE_OBSERVED | CANDIDATE | تاریخچه چپ تکمیل و داده معتبر؛ هنوز شاهد راست واجد شرایط نیست |
 | M06 | INSUFFICIENT_HISTORY | PIVOT_CONFIRMATION_PENDING | PENDING_CONFIRMATION | تاریخچه چپ تکمیل؛ شاهد راست ناقص و بدون تناقض |
 | M07 | INSUFFICIENT_HISTORY | PIVOT_EVALUATION_BLOCKED | BLOCKED_DATA | داده تازه quality نامعتبر یا Gap داخلی دارد |
@@ -378,7 +378,7 @@ event_id = idempotency_key
 2. در نبود مانع بالا، اگر L تاریخچه چپ در مرز داده کافی نیست → `INSUFFICIENT_HISTORY` (M01)، حتی اگر lifecycle مرکز OPEN باشد.
 3. در نبود دو شرط بالا، اگر مرکز صریحاً OPEN و کیفیت موقت معتبر است → `WAITING_FOR_CENTER_CLOSE` (M02).
 4. اگر مرکز CLOSED/نهایی/معتبر و L کافی است و یک شاهد راستِ بسته/معتبر شرط هندسی را نقض می‌کند → `NO_PIVOT` مستقیم (M42).
-5. اگر مرکز CLOSED/معتبر و L کافی است و هیچ شاهد راست ناقضی وجود ندارد: بدون شاهد راست واجد شرایط → `CANDIDATE` (M04)؛ با شاهد راست ناقص و بدون تناقض، ابتدا Candidate و سپس Pending طبق پیشرفت شواهد.
+5. اگر مرکز CLOSED/معتبر و L کافی است و هیچ شاهد راست ناقضی وجود ندارد، ابتدا M04 به CANDIDATE ثبت می‌شود. اگر حداقل یک شاهد راست واجد شرایط موجود است، M10 جداگانه CANDIDATE را به PENDING_CONFIRMATION می‌برد؛ اگر R شاهد کامل است، سپس M14 جداگانه PENDING_CONFIRMATION را به CONFIRMED می‌برد. این رویدادها به‌ترتیب و با CAS/sequence مستقل append می‌شوند؛ هیچ پرش مستقیم از UNSEEN به CONFIRMED مجاز نیست.
 
 quality نامعتبر یا Gap هرگز با برچسب کمبود history یا انتظار مرکز پوشانده نمی‌شود.
 
@@ -418,7 +418,7 @@ quality نامعتبر یا Gap هرگز با برچسب کمبود history یا
 - crash پیش از commit append یعنی نه event و نه تغییر stream_head پذیرفته نشده است؛ retry می‌تواند همان transition را append کند. crash پس از commit append و پیش از projection یعنی event و stream_head پایدارند، projection عقب است و پس از restart از cursor ادامه می‌دهد. crash پس از commit projection و پیش از acknowledgement یعنی cursor نیز جلو رفته و retry/replay همان event_id در projector no-op است.
 - CAS append بر اساس stream_head پایدار Event Store انجام می‌شود، نه projection احتمالا عقب‌مانده. worker حق ندارد از projection عقب‌مانده transition بسازد.
 - این قرارداد معماری دو تراکنشی Event Store و Projection را مشخص می‌کند؛ ادغام آن‌ها در یک تراکنش مشترک با سناریوی crash مستقل T141 سازگار نیست.
-- دو worker با expected state/sequence یکسان و fingerprintهای متفاوت نمی‌توانند هر دو از یک predecessor transition متعارض append کنند. CAS/unique stream append فقط یک برنده دارد؛ بازنده باید state و ورودی authoritative را reload و reevaluate کند.
+- دو worker با expected state_version، expected stream_sequence و previous_event_id یکسان و fingerprintهای متفاوت نمی‌توانند هر دو از یک predecessor transition متعارض append کنند. CAS/unique stream append فقط یک برنده دارد؛ بازنده باید state و ورودی authoritative را reload و reevaluate کند.
 - در لحظه append، ورودی worker باید با revision/sequence مرجع authoritative که DATA-001/HIST-002 تعریف می‌کنند سازگار باشد؛ CAS به‌تنهایی مجوز پذیرش revision قدیمی نیست. اگر ورودی قدیمی پیش از معلوم‌شدن revision جدید به‌طور معتبر commit شده باشد، event آن immutable می‌ماند و revision جدید بعداً reevaluation/transition بعدی می‌سازد؛ اگر revision جدید در همان لحظه authoritative است، worker قدیمی stale است و رد می‌شود.
 - ترتیب authoritative اصلاح‌های تاریخی از worker arrival time یا ترتیب threadها استنتاج نمی‌شود؛ باید از sequence/revision semantics مصوب DATA-001/HIST-002 بیاید. اگر تقدم دو ورودی متفاوت قابل تعیین نیست، هیچ‌کدام نباید به‌عنوان حقیقت نهایی انتخاب شود و ارزیابی BLOCKED_DATA/REVISION_ORDER_UNRESOLVED می‌ماند.
 - اگر worker قدیمی بعد از پذیرش ورودی جدید برسد، stale است و رد می‌شود؛ تنها retry همان event_id قبلاً پذیرفته‌شده می‌تواند no-op باشد.
@@ -704,10 +704,21 @@ Highها و Lowها باید مستقل ارزیابی شوند. اگر هر د�
 | T42 | کندل سمت راست باز بعداً با High=111 بسته شود | پس از بسته‌شدن، کاندید فوراً NO_PIVOT شود |
 | T43 | کندل سمت راست لازم پس از زمان مورد انتظار داده مفقود باشد | BLOCKED_DATA طبق قرارداد DATA-001/HIST-002، نه Confirmed |
 | T44 | R شاهد سمت راست بسته و معتبر بدون نقض شرط | فقط پس از تکمیل R شاهد، یک Confirmed ثبت شود |
+| T45 | ارزیابی UNSEEN با کیفیت نامعتبر و lifecycle=OPEN | BLOCKED_DATA بر WAITING_FOR_CENTER_CLOSE اولویت دارد |
+| T46 | ارزیابی UNSEEN با L ناکافی و مرکز OPEN معتبر | INSUFFICIENT_HISTORY بر WAITING_FOR_CENTER_CLOSE اولویت دارد |
+| T47 | ارزیابی UNSEEN با L کافی، مرکز CLOSED و شاهد راست ناقض | PIVOT_REJECTED → NO_PIVOT از مسیر M42؛ generation همان event ایجاد و خاتمه می‌یابد |
+| T48 | ارزیابی UNSEEN با R شاهد کامل و بدون تناقض از قبل موجود | زنجیره مستقل M04 → M10 → M14؛ سه append ترتیبی، بدون پرش مستقیم |
+| T49 | ثبت audit-only در UNSEEN | stream_sequence افزایش، state_version صفر و generation_id تهی باقی بماند |
+| T50 | audit-only و سپس رویداد state-changing | event دوم به previous_event_id audit وصل شود؛ expected sequence افزایش یابد و state_version فقط در رویداد دوم تغییر کند |
+| T51 | crash قبل از commit Event Store | نه event و نه stream_head تغییر کند؛ retry یک append موفق داشته باشد |
+| T52 | crash بعد از commit Event Store و قبل از projection | event و stream_head پایدار بمانند؛ projector پس از restart یک بار اعمال کند |
+| T53 | crash پس از commit projection/cursor و قبل از acknowledgement | replay همان event_id در projector no-op باشد |
+| T54 | دو worker با head یکسان و fingerprint متفاوت | CAS فقط یک append را بپذیرد؛ بازنده reload و reevaluate کند |
+| T55 | audit-only و state-changing هم‌زمان با head یکسان | کنترل stream_sequence و previous_event_id هر دو را serialize کند؛ حداکثر یکی append اولیه را بپذیرد |
 
 **آزمون‌های مثبت/منفی ماتریس انتقال (T56–T135 و T148–T151):**
 
-هر ردیف Mxx دقیقاً به یک آزمون مثبت و یک آزمون منفی نگاشت می‌شود. آزمون مثبت باید انتقال مجاز را append کند؛ آزمون منفی فقط یک شرط لازم همان ردیف را نقض می‌کند و باید append را رد کند. در تمام آزمون‌های منفی، event log، stream_sequence، state_version و projection بدون تغییر می‌مانند.
+شناسه‌های T56–T95 آزمون‌های مثبت و T96–T135 آزمون‌های منفی ماتریس M01–M40 هستند؛ تعریف fixture مثبت از شرط همان ردیف ماتریس و fixture منفی از همان fixture با نقض تنها guard مشخص‌شده در ستون انتظار منفی ساخته می‌شود. هر بدیل جداگانه در ستون انتظار منفی یک subcase مستقل است و چند guard در یک subcase با هم نقض نمی‌شوند. T148/T149 و T150/T151 به‌ترتیب زوج مثبت/منفی M41 و M42 هستند. در همه آزمون‌های منفی، Event Log، stream_head، stream_sequence، state_version و projection بدون تغییر می‌مانند. M39 و M40 پارامتری‌اند و باید برای تک‌تک وضعیت‌های مبدأ مجاز فهرست‌شده اجرا شوند؛ نتیجه یک نمونه نماینده کافی نیست.
 
 | انتقال | مثبت | منفی | انتظار منفی |
 |---|---:|---:|---|
