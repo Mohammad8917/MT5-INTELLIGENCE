@@ -181,7 +181,7 @@ High و Low هر کندل مستقل بررسی می‌شوند. یک کندل �
 - `PIVOT_CANDIDATE_OBSERVED`
 - `PIVOT_CONFIRMATION_PENDING`
 - `PIVOT_CONFIRMED`
-- `PIVOT_REJECTED` — رد Pivot تأییدنشده و انتقال به `NO_PIVOT`؛ از `UNSEEN` فقط در صورت وجود شاهد راست بسته/معتبرِ ناقض (M42)، یا از `CANDIDATE`/`PENDING_CONFIRMATION` طبق ماتریس مجاز است.
+- `PIVOT_REJECTED` — رد Pivot تأییدنشده و انتقال به `NO_PIVOT`؛ از `UNSEEN` فقط در صورت وجود دست‌کم یک شاهد چپ یا راستِ بسته/معتبر که نامساوی متناظر را نقض کند (M42)، یا از وضعیت‌های دیگر طبق ماتریس مجاز است.
 - `PIVOT_EVALUATION_BLOCKED` — انتقال به `BLOCKED_DATA` با reason مشخص.
 - `PIVOT_WAITING_FOR_CENTER_CLOSE` — انتقال به وضعیت انتظار lifecycle.
 - `DATA_REVISION_DETECTED`
@@ -193,7 +193,7 @@ High و Low هر کندل مستقل بررسی می‌شوند. یک کندل �
 
 `DATA_REVISION_DETECTED` فقط در جریان مستقل revision داده ثبت می‌شود و رویداد انتقال وضعیت Pivot نیست؛ بنابراین `stream_sequence` یا `state_version` هیچ Pivot را تغییر نمی‌دهد. این رویداد شناسه revision و provenance منبع را ثبت می‌کند و می‌تواند trigger بازبینی پنجره‌های متأثر باشد. در جریان هر Pivot، نتیجه بازبینی با `PIVOT_REEVALUATION_COMPLETED` (audit-only) یا یکی از رویدادهای انتقال ماتریس ثبت می‌شود. نام `PIVOT_REVISION_DETECTED` در این قرارداد استفاده نمی‌شود. شناسه revision سراسری به‌تنهایی هویت رویداد Pivot را تغییر نمی‌دهد.
 
-- `PIVOT_REJECTED` از `UNSEEN` فقط در M42 و با وجود شاهد راستِ بسته/معتبرِ ناقض شرط هندسی مجاز است؛ همچنین از `CANDIDATE` یا `PENDING_CONFIRMATION` طبق ماتریس به `NO_PIVOT` می‌رود. این رویداد فقط رد Pivot تأییدنشده است و invalidation نیست.
+- `PIVOT_REJECTED` از `UNSEEN` فقط در M42 و با وجود دست‌کم یک شاهد چپ یا راستِ بسته/معتبرِ ناقض نامساوی هندسی متناظر مجاز است؛ همچنین از وضعیت‌های دیگر فقط طبق ماتریس به `NO_PIVOT` می‌رود. این رویداد فقط رد Pivot تأییدنشده است و invalidation نیست.
 - `PIVOT_INVALIDATED` فقط از وضعیت جاری `CONFIRMED` به `INVALIDATED` مجاز است و به confirmation/generation باطل‌شده ارجاع می‌دهد. استفاده از آن برای `PENDING_CONFIRMATION` ممنوع است.
 - `PIVOT_RECONFIRMED` فقط برای تأیید یک generation پس از invalidation مجاز است: یا مستقیم از `INVALIDATED` به `CONFIRMED` با ایجاد اتمیک generation بعدی (M34)، یا از `PENDING_CONFIRMATION` در generationای که قبلاً با `PIVOT_GENERATION_REOPENED` آغاز شده به `CONFIRMED` بدون افزایش دوباره generation_no (M41). در هر دو حالت R شاهد راست باید کامل، متوالی، بسته، معتبر و بدون نقض باشد و رویداد به generation/confirmation باطل‌شده متصل شود.
 - `PIVOT_SUPERSEDED` فقط با رابطه جانشینی صریح و مرجع به Pivot جانشین پذیرفته می‌شود.
@@ -476,7 +476,7 @@ quality نامعتبر یا Gap هرگز با برچسب کمبود history یا
 
 **مثال رقابت علّی:**
 
-وضعیت Pivot=P در نسخه N برابر `PENDING_CONFIRMATION` است. Worker-A با دو شاهد معتبر درخواست `PIVOT_CONFIRMED` می‌دهد. هم‌زمان Worker-B شاهد بسته و معتبری می‌بیند که شرط هندسی را نقض می‌کند؛ درخواست درست Worker-B در این وضعیت `PIVOT_REJECTED` و انتقال به `NO_PIVOT` است، نه `PIVOT_INVALIDATED`. هر دو درخواست با expected=N رقابت CAS دارند و حداکثر یکی پذیرفته می‌شود. اگر A اول برنده شود، B باید نسخه N+1 را بخواند و فقط اگر تناقض در ورودی جاری همچنان ثابت باشد، انتقال جداگانه `CONFIRMED → INVALIDATED` را ثبت کند. اگر B اول برنده شود، A stale است و رد می‌شود. در هیچ حالت Pivot تأییدنشده با رویداد invalidation باطل نمی‌شود.
+وضعیت Pivot=P در نسخه N برابر `PENDING_CONFIRMATION` است. Worker-A با دو شاهد معتبر درخواست `PIVOT_CONFIRMED` می‌دهد. هم‌زمان Worker-B شاهد بسته و معتبری می‌بیند که شرط هندسی را نقض می‌کند؛ درخواست درست Worker-B در این وضعیت `PIVOT_REJECTED` و انتقال به `NO_PIVOT` است، نه `PIVOT_INVALIDATED`. هر دو درخواست با expected=N رقابت CAS دارند و حداکثر یکی پذیرفته می‌شود. اگر A اول برنده شود، B باید stream_head و revision مؤثر را دوباره بخواند. فقط اگر ورودی B طبق ترتیب authoritative تعریف‌شده در HIST-002 از ورودی A جدیدتر باشد، fingerprint مؤثر تغییر کرده باشد و reevaluation مستقل تناقض را تأیید کند، می‌تواند انتقال جداگانه `CONFIRMED → INVALIDATED` را ثبت کند. اگر fingerprint یکسان ولی دو worker به نتایج متناقض رسیده باشند، این اختلاف integrity/determinism conflict است و نباید با invalidation پنهان شود؛ اگر ترتیب revisionها نامعلوم باشد، نتیجه `BLOCKED_DATA/REVISION_ORDER_UNRESOLVED` است و invalidation قطعی مجاز نیست. اگر B اول برنده شود، A stale است و رد می‌شود. در هیچ حالت Pivot تأییدنشده با رویداد invalidation باطل نمی‌شود.
 
 **آزمون مورد انتظار T30:** اجرای دوباره همان fixture و replay event log نباید تعداد `PIVOT_CONFIRMED` را افزایش دهد؛ کلید و payload canonical یکسان باشند و یک رویداد باقی بماند.
 
@@ -490,7 +490,7 @@ quality نامعتبر یا Gap هرگز با برچسب کمبود history یا
 
 **آزمون مورد انتظار T46 — Revision مؤثر پنجره:** پس از T45، OHLC یا کیفیت یکی از کندل‌های مؤثر پنجره تغییر کند و fingerprint به W-B تبدیل شود. سیستم باید reevaluation را اجرا کند؛ اگر انتقال وضعیت جاری تغییر نمی‌کند، Confirmed تکراری نسازد. اگر ابتدا Invalidation و سپس reconfirmation واقعی رخ دهد، Confirmed جدید باید transition_id و previous_state_version جدید داشته باشد و replay آن duplicate نسازد.
 
-**آزمون مورد انتظار T47 — رقابت Confirmation/Reject:** دو worker با `expected_previous_state_version=N` و وضعیت جاری `PENDING_CONFIRMATION` هم‌زمان درخواست Confirmed و `PIVOT_REJECTED` بدهند. حداکثر یکی CAS موفق دارد. اگر Reject برنده شود، Confirmed stale رد می‌شود؛ اگر Confirmed برنده شود، worker ردکننده باید نسخه جاری را بخواند و در صورت اثبات تناقض، فقط با رویداد `PIVOT_INVALIDATED` از وضعیت `CONFIRMED` اقدام کند. هیچ دو رویدادی با predecessor/sequence متناقض پذیرفته نشوند.
+**آزمون مورد انتظار T47 — رقابت Confirmation/Reject:** دو worker با `expected_previous_state_version=N` و وضعیت جاری `PENDING_CONFIRMATION` هم‌زمان درخواست Confirmed و `PIVOT_REJECTED` با fingerprintهای مؤثر متفاوت بدهند. حداکثر یکی CAS موفق دارد. اگر Reject برنده شود، Confirmed stale رد می‌شود. اگر Confirmed برنده شود، worker ردکننده باید stream_head و revision را دوباره بخواند؛ فقط در صورت جدیدتر بودن revision طبق HIST-002 و تأیید مجدد تناقض روی fingerprint جدید، `PIVOT_INVALIDATED` مجاز است. fingerprint یکسان با verdict متناقض باید integrity conflict باشد؛ ترتیب revision نامعلوم باید `BLOCKED_DATA/REVISION_ORDER_UNRESOLVED` بدهد، نه invalidation. هیچ دو رویدادی با predecessor/sequence متناقض پذیرفته نشوند.
 
 **آزمون مورد انتظار T48 — رویداد قدیمی پس از رویداد جدید:** ابتدا Invalidation با نسخه N+1 پذیرفته شود؛ سپس retry/replay یک Confirmed قدیمی که expected=N دارد برسد. اگر همان event_id قبلاً در log است، no-op؛ در غیر این صورت stale-transition conflict و عدم تغییر projection. وضعیت جاری نباید به Confirmed قدیمی برگردد.
 
@@ -706,7 +706,6 @@ Highها و Lowها باید مستقل ارزیابی شوند. اگر هر د�
 | T44 | R شاهد سمت راست بسته و معتبر بدون نقض شرط | فقط پس از تکمیل R شاهد، یک Confirmed ثبت شود |
 | T45 | ارزیابی UNSEEN با کیفیت نامعتبر و lifecycle=OPEN | BLOCKED_DATA بر WAITING_FOR_CENTER_CLOSE اولویت دارد |
 | T46 | ارزیابی UNSEEN با L ناکافی و مرکز OPEN معتبر | INSUFFICIENT_HISTORY بر WAITING_FOR_CENTER_CLOSE اولویت دارد |
-| T47 | ارزیابی UNSEEN با L کافی، مرکز CLOSED و شاهد راست ناقض | PIVOT_REJECTED → NO_PIVOT از مسیر M42؛ generation همان event ایجاد و خاتمه می‌یابد |
 | T48 | ارزیابی UNSEEN با R شاهد کامل و بدون تناقض از قبل موجود | زنجیره مستقل M04 → M10 → M14؛ سه append ترتیبی، بدون پرش مستقیم |
 | T49 | ثبت audit-only در UNSEEN | stream_sequence افزایش، state_version صفر و generation_id تهی باقی بماند |
 | T50 | audit-only و سپس رویداد state-changing | event دوم به previous_event_id audit وصل شود؛ expected sequence افزایش یابد و state_version فقط در رویداد دوم تغییر کند |
@@ -763,7 +762,7 @@ Highها و Lowها باید مستقل ارزیابی شوند. اگر هر د�
 | M39 | T94 | T134 | آزمون پارامتری برای هر یک از شش وضعیت مبدأ؛ در هر subcase فقط وجود successor معتبر با pivot_id مستقل و رابطه جانشینی صریح نقض شود |
 | M40 | T95 | T135 | در T135 فقط state_version توسط audit-only افزایش یابد؛ state مبدأ، stream sequence و generation linkage معتبر بمانند |
 | M41 | T148 | T149 | در T149 فقط شرط R کامل نقض شود؛ parent_generation_id و invalidates_generation_id معتبر بمانند |
-| M42 | T150 | T151 | در T151 فقط شاهد راست به مقداری تغییر کند که شرط اکید را نقض نکند؛ سایر شروط ثابت بمانند |
+| M42 | T150 | T151 | T150 دو fixture مثبت مستقل دارد: (A) نقض فقط از شاهد چپ و (B) نقض فقط از شاهد راست؛ T151 برای هر fixture فقط همان شاهد ناقض را به مقدار غیرناقض تغییر می‌دهد و سایر داده‌ها ثابت می‌مانند |
 
 **آزمون‌های مستقل اصلاح تاریخی، Gap، crash و رقابت:**
 
@@ -814,8 +813,8 @@ T146 باید canonical JSON، canonical bytes/Hex و SHA-256 را مستقل as
 - **T147 — golden fixture negative control:** تغییر یک byte، حذف null، تغییر Decimal یا prefix باید expected JSON/bytes یا digest را تغییر دهد؛ مقایسه صرف دو Hash تولیدشده توسط خود implementation کافی نیست.
 - **T148 — تکمیل generation بازشده:** پس از M30 و تکمیل R شاهد، PIVOT_RECONFIRMED از PENDING_CONFIRMATION به CONFIRMED در همان generation پذیرفته شود؛ generation_no افزایش اضافی نداشته باشد و invalidates_generation_id به نسل قبلی متصل بماند.
 - **T149 — رد Reconfirmed زودرس:** همان fixture T148 با R ناقص (تنها guard نقض‌شده) اجرا شود؛ parent_generation_id و invalidates_generation_id معتبر بمانند؛ هیچ event پذیرفته‌شده و هیچ تغییر sequence/version/projection رخ ندهد.
-- **T150 — UNSEEN مستقیم به NO_PIVOT:** آزمون پارامتری با دو fixture مستقل اجرا شود: (A) یک شاهد چپ بسته/معتبر نامساوی سمت چپ را نقض کند؛ (B) یک شاهد راست بسته/معتبر نامساوی اکید سمت راست را نقض کند. در هر دو fixture مرکز CLOSED/نهایی/معتبر، L تاریخچه کافی، کیفیت/ترتیب معتبر و نبود Gap برقرار باشد؛ رویداد PIVOT_REJECTED به NO_PIVOT پذیرفته شود.
-- **T151 — رد M42 با کنترل منفی:** همان fixture T150 با تنها تغییر شاهد راست به مقداری که شرط اکید را نقض نمی‌کند اجرا شود؛ M42 رد شود و هیچ event، sequence، state_version یا projection تغییر نکند.
+- **T150 — UNSEEN مستقیم به NO_PIVOT:** دو fixture مثبت مستقل اجرا شود؛ در هر دو، مرکز CLOSED/نهایی/معتبر، L تاریخچه کافی، کیفیت/ترتیب معتبر و نبود Gap برقرار باشد. (A) فقط یک شاهد چپ بسته/معتبر نامساوی سمت چپ را نقض کند و تمام شاهدهای راست موجود نامساوی سمت راست را رعایت کنند؛ (B) فقط یک شاهد راست بسته/معتبر نامساوی اکید سمت راست را نقض کند و تمام شاهدهای چپ نامساوی سمت چپ را رعایت کنند. هر fixture باید PIVOT_REJECTED → NO_PIVOT را از UNSEEN بپذیرد و generation را در همان event ایجاد و خاتمه دهد. این قاعده برای Swing High و Swing Low با نامساوی‌های قرینه آزموده شود.
+- **T151 — رد M42 با کنترل منفی:** دو کنترل منفی متناظر با T150 اجرا شود. در کنترل A فقط همان شاهد چپِ ناقض به مقداری تغییر کند که نامساوی سمت چپ را رعایت کند؛ در کنترل B فقط همان شاهد راستِ ناقض به مقداری تغییر کند که نامساوی اکید سمت راست را رعایت کند. همه پیش‌شرط‌ها و سایر شاهدها ثابت بمانند؛ M42 در هر دو کنترل رد شود و هیچ event، stream_head، sequence، state_version یا projection تغییر نکند. هر دو کنترل برای Swing High و Swing Low با نامساوی قرینه اجرا شوند.
 
 ### خواص سراسری (Property / Regression)
 
