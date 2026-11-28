@@ -177,6 +177,7 @@ High و Low هر کندل مستقل بررسی می‌شوند. یک کندل �
 
 انواع رویداد پیشنهادی:
 
+- `PIVOT_HISTORY_INSUFFICIENT` — ورود به `INSUFFICIENT_HISTORY`؛ کمبود تاریخچه چپ، نه Gap داخلی.
 - `PIVOT_CANDIDATE_OBSERVED`
 - `PIVOT_CONFIRMATION_PENDING`
 - `PIVOT_CONFIRMED`
@@ -186,7 +187,8 @@ High و Low هر کندل مستقل بررسی می‌شوند. یک کندل �
 - `DATA_REVISION_DETECTED`
 - `PIVOT_REEVALUATION_COMPLETED` — رویداد audit-only و بدون تغییر projection.
 - `PIVOT_INVALIDATED` — فقط باطل‌کردن Pivotی که پیش‌تر در وضعیت جاری `CONFIRMED` بوده است.
-- `PIVOT_RECONFIRMED` — تأیید مجدد پس از invalidation پذیرفته‌شده.
+- `PIVOT_GENERATION_REOPENED` — آغاز generation تازه با وضعیت اولیه مشخص.
+- `PIVOT_RECONFIRMED` — آغاز generation تازه با تأیید کامل پس از invalidation.
 - `PIVOT_SUPERSEDED` — پایان وضعیت جاری با رابطه جانشینی صریح.
 
 `PIVOT_REVISION_DETECTED` نیز می‌تواند به‌عنوان رویداد دامنه‌ای برای پیوت استفاده شود، اما نباید جایگزین رویداد تغییر داده شود. هر رویداد باید به نسخه داده و نسخه الگوریتم مربوط ارجاع دهد.
@@ -238,6 +240,23 @@ pivot_id = SHA256(canonical_pivot_identity)
 - چون manifest متفاوت است، (P_A \ne P_B). نتیجه دو اجرا نباید با هم overwrite یا به‌عنوان یک Pivot واحد deduplicate شود.
 
 **آزمون مورد انتظار T29:** اجرای fixture یکسان با L/R یکسان و manifest یکسان در دو process باید `parameter_set_id` و `pivot_id` یکسان تولید کند. تغییر فقط L از 2 به 3، یا تغییر فقط R از 2 به 3، یا تغییر سیاست تساوی/مقایسه باید هر دو شناسه مرتبط را تغییر دهد. تغییر صرفاً data_revision نباید pivot_id را تغییر دهد.
+
+### 6.2.2 قرارداد generation و چرخه عمر آن
+
+این بخش قرارداد پیشنهادی است و هیچ تصمیم وابسته‌ای را تصویب نمی‌کند.
+
+- `pivot_id` هویت منطقی ثابتِ نماد canonical، timeframe، کلید کندل مبدأ، نوع HIGH/LOW، parameter_set_id و algorithm_version است؛ revision داده یا generation آن را تغییر نمی‌دهد.
+- هر `pivot_id` دنباله generation مستقل دارد. `generation_no` از 1 شروع و فقط در append اتمیکِ آغاز generation افزایش می‌یابد؛ شمارنده محلی worker و زمان دیواری ممنوع است.
+- generation نخست با اولین رویداد ارزیابی پذیرفته‌شده برای Pivot ایجاد می‌شود؛ از جمله `PIVOT_HISTORY_INSUFFICIENT`، `PIVOT_WAITING_FOR_CENTER_CLOSE`، `PIVOT_EVALUATION_BLOCKED` یا `PIVOT_CANDIDATE_OBSERVED`. `generation_created_at` زمان ثبت همان رویداد آغازگر است، نه زمان وقوع بازار یا revision_effective_time.
+- `generation_id` از SHA-256 روی domain prefix نسخه‌دار و canonical tuple شامل `pivot_id`، `generation_no`، `parent_generation_id` (برای نسل اول null)، `triggering_transition_identity` و `effective_window_fingerprint` در لحظه آغاز ساخته می‌شود. triggering_transition_identity باید deterministic و پیش از append قابل محاسبه باشد؛ event_id نهایی از همان identity مشتق می‌شود تا چرخه وابستگی ایجاد نشود.
+- generation تا وقتی وضعیت آن `CANDIDATE`، `PENDING_CONFIRMATION`، `WAITING_FOR_CENTER_CLOSE`، `INSUFFICIENT_HISTORY`، `BLOCKED_DATA` یا `CONFIRMED` است فعال می‌ماند. چند اصلاح تاریخی در یک generation فعال، همان نسل را reevaluate می‌کند؛ هر revision یا worker run به‌تنهایی نسل جدید نمی‌سازد.
+- generation فقط با انتقال پذیرفته‌شده به `NO_PIVOT`، `INVALIDATED` یا `SUPERSEDED` پایان می‌یابد. `generation_ended_at` زمان ثبت همان رویداد پایانی است. eventهای نسل پایان‌یافته immutable هستند.
+- `PIVOT_REJECTED` از CANDIDATE/PENDING، generation جاری را با `NO_PIVOT` خاتمه می‌دهد. اگر بعداً داده مؤثر تغییر کند، generation بعدی با `PIVOT_GENERATION_REOPENED` آغاز می‌شود؛ رویداد رد قبلی حذف یا بازنویسی نمی‌شود.
+- `PIVOT_INVALIDATED` فقط generation جاری CONFIRMED را خاتمه می‌دهد و باید `invalidates_generation_id` و confirmation event/generation دقیق را ارجاع دهد؛ pivot_id ثابت می‌ماند.
+- پس از INVALIDATED، داده مؤثر جدید اگر برای تأیید کافی نباشد، `PIVOT_GENERATION_REOPENED` نسل N+1 را با یکی از وضعیت‌های CANDIDATE، PENDING_CONFIRMATION، BLOCKED_DATA، INSUFFICIENT_HISTORY یا WAITING_FOR_CENTER_CLOSE آغاز می‌کند. اگر شواهد کامل‌اند، `PIVOT_RECONFIRMED` مستقیماً نسل N+1 را CONFIRMED می‌کند.
+- در نسل بازشده، تکمیل R شاهد از PENDING با `PIVOT_RECONFIRMED` انجام می‌شود، نه PIVOT_CONFIRMED؛ event باید parent_generation_id و invalidates_generation_id را ثبت کند.
+- اصلاح‌های متعدد پیش از پایان generation فعال، fingerprint را به‌روزرسانی می‌کنند اما generation_no ثابت می‌ماند. پس از پایان نسل با NO_PIVOT یا INVALIDATED، اولین تغییر مؤثر قابل ارزیابی نسل تازه می‌سازد. revision نامرتبط، encoding معادل و retry نسل جدید نمی‌سازند.
+- اگر ترتیب علّی اصلاحات طبق HIST-002 قابل اثبات نیست، انتخاب «آخرین» revision مجاز نیست؛ پنجره با `BLOCKED_DATA/REVISION_ORDER_UNRESOLVED` مسدود می‌شود. قواعد ordering همچنان وابسته به HIST-002 و OPEN است.
 
 ### 6.3 سه زمان اصلاح
 
@@ -294,46 +313,80 @@ event_id = idempotency_key
 - `pivot_id`؛
 - `algorithm_version` و `parameter_set_id`؛
 - fingerprint محتوایی ورودی مؤثر پنجره (OHLC و کلیدهای کندل‌های مبدأ، چپ و راست، وضعیت بسته/کیفیت و مشخصات قیمتی مؤثر)؛
-- `effective_window_fingerprint`: fingerprint deterministic فقط از داده و metadata مؤثر بر همین پنجره (کلید و OHLC کندل مرکز/چپ/راست، وضعیت lifecycle و quality، پیوستگی توالی/GAP و مشخصات قیمتی مؤثر). این fingerprint باید از مقادیر canonical و محتوای مؤثر ساخته شود، نه از شناسه سراسری revision؛
+- `effective_window_fingerprint`: fingerprint deterministic از محتوای canonical وابستگی‌های محلی مؤثر و manifest همسایگی/Gap سازگار با HIST-002: کلید مرکز و هر یک از L/R slotهای موردنیاز؛ ترتیب slotها؛ برای هر slot یکی از bar-key مشاهده‌شده، missing-expected، unresolved یا non-trading/closed طبق semantics مصوب HIST-002؛ کلید predecessor/successor و رابطه adjacency بین slotهای متوالی؛ مرز/بازه Gap و status/reason آن؛ lifecycle و quality هر کندل؛ OHLC و مشخصات قیمتی مؤثر. فقط slotها و رابطه‌هایی وارد fingerprint می‌شوند که برای همین Pivot در L/R یا تشخیص پیوستگی لازم‌اند؛ کل تاریخچه یا revision سراسری وارد نمی‌شود. اگر HIST-002 هنوز missing expected bar را از non-trading interval تشخیص ندهد، پنجره BLOCKED_DATA می‌ماند و حالت unresolved ثبت می‌شود، نه اینکه تقویم یا فاصله مجاز حدس زده شود؛
 - شناسه‌های revision سراسری یا محلی می‌توانند در envelope ممیزی/provenance نگهداری شوند، اما به‌خودی‌خود جزء `canonical_event_identity` نیستند. اگر metadata نسخه‌دار واقعاً بر معنای محاسبه اثر دارد (برای مثال نسخه مشخصات نماد یا قواعد quality)، خودِ مقدار/نسخه مؤثر آن باید در `effective_window_fingerprint` بیاید؛ نه شناسه revision تصادفی یا سراسری؛
+- **قواعد همسایگی و Gap:** برای HISTORICAL_INSERT/DELETION/CORRECTION، توالی canonical قدیم و جدید با bar-key و slotهای مورد انتظار تعریف‌شده در HIST-002 diff می‌شود. همه Pivotهایی که عضویت هر L/R neighbor slot، predecessor/successor، adjacency edge یا classification یک Gap آن‌ها تغییر کرده reevaluate می‌شوند. تغییر کندل خارج از این مجموعه، حتی با تغییر data_revision_id سراسری، fingerprint را عوض نمی‌کند. یک Gap با slotها، مرزها و status محلی یکسان در دو revision سراسری مختلف fingerprint یکسان دارد. Gap unresolved، Gap رفع‌شده و تعطیلی مجاز وضعیت‌های معنایی جدا هستند؛ تشخیص تقویم/تعطیلی و مهلت expected bar تا تصویب HIST-002 در BASE-001 عددگذاری یا فرض نمی‌شود.
 - `previous_state_version` و `previous_transition_id`/نسل انتقال، برای اتصال رویداد به وضعیت علّی قبلی و تمایز تأیید مجدد واقعی پس از invalidation؛
 - شناسه/نسل ارزیابی فقط در صورتی که deterministic و تابع ورودی مؤثر و وضعیت قبلی باشد؛ شناسه اجرای تصادفی یا شمارنده محلی process ممنوع است.
 
 **مواردی که نباید وارد کلید شوند:** زمان اجرای process، زمان retry، زمان دریافت مجدد یک پاسخ یکسان، شناسه تصادفی اجرا، PID، زمان دیواری ثبت‌شده توسط ماشین و ترتیب رسیدن threadها. این موارد باعث می‌شوند replay یک ورودی یکسان کلید تازه تولید کند. زمان‌های مشاهده و ثبت همچنان می‌توانند در payload ممیزی ثبت شوند، اما هویت رویداد را تعیین نمی‌کنند.
 
-**ماتریس انتقال وضعیت Pivot (قرارداد پیشنهادی):**
+**ماتریس انتقال وضعیت Pivot (قرارداد پیشنهادی، کامل‌شده):**
 
-انتقالی که در جدول نیامده ممنوع است و باید بدون append رویداد دامنه‌ای رد شود.
+هر ردیف یک انتقال مستقل Mxx است. انتقال خارج از جدول ممنوع است. `INSUFFICIENT_HISTORY` فقط نبود تاریخچه چپ در مرز/ابتدای داده است؛ کندل مورد انتظارِ مفقود درون توالی، Gap و BLOCKED_DATA است.
 
-| وضعیت قبلی | رویداد | وضعیت بعدی | شرط لازم |
-|---|---|---|---|
-| وضعیت آغازین `UNSEEN` | `PIVOT_CANDIDATE_OBSERVED` | `CANDIDATE` | مرکز و L شاهد چپ بسته و معتبرند؛ هنوز شاهد راست واجد شرایط دریافت نشده است |
-| `CANDIDATE` | `PIVOT_CONFIRMATION_PENDING` | `PENDING_CONFIRMATION` | شاهد راست دریافت شده ولی R شاهد کامل نیست و تناقضی نیست |
-| `WAITING_FOR_CENTER_CLOSE` | `PIVOT_CANDIDATE_OBSERVED` | `CANDIDATE` | مرکز بسته و نهایی شده، کیفیت معتبر است و هنوز شاهد راست واجد شرایطی نیست |
-| `WAITING_FOR_CENTER_CLOSE` | `PIVOT_CONFIRMATION_PENDING` | `PENDING_CONFIRMATION` | مرکز بسته/معتبر شده و حداقل یک شاهد راست بدون تناقض موجود است |
-| `WAITING_FOR_CENTER_CLOSE` | `PIVOT_EVALUATION_BLOCKED` | `BLOCKED_DATA` | پس از بسته‌شدن، OHLC/metadata نهایی نامعتبر است |
-| `BLOCKED_DATA` | `PIVOT_CANDIDATE_OBSERVED` | `CANDIDATE` | علت رفع شده؛ داده معتبر است و هنوز شاهد راست واجد شرایطی نیست |
-| `BLOCKED_DATA` | `PIVOT_CONFIRMATION_PENDING` | `PENDING_CONFIRMATION` | علت رفع شده؛ داده معتبر و شواهد راست ناقص ولی بدون تناقض‌اند |
-| `BLOCKED_DATA` | `PIVOT_REJECTED` | `NO_PIVOT` | پس از رفع علت، ارزیابی کامل تناقض هندسی را ثابت می‌کند |
-| `NO_PIVOT` | `PIVOT_CANDIDATE_OBSERVED` | `CANDIDATE` | فقط پس از تغییر مؤثر داده و آغاز generation جدید؛ event رد قبلی حفظ می‌شود |
-| `CANDIDATE` | `PIVOT_REJECTED` | `NO_PIVOT` | شاهد بسته/معتبر شرط هندسی را نقض کرده است |
-| `PENDING_CONFIRMATION` | `PIVOT_REJECTED` | `NO_PIVOT` | شاهد بسته/معتبر شرط هندسی را نقض کرده است |
-| `CANDIDATE` یا `PENDING_CONFIRMATION` | `PIVOT_EVALUATION_BLOCKED` | `BLOCKED_DATA` | کیفیت/Gap/ترتیب مانع ارزیابی قطعی است |
-| وضعیت ارزیابی پیش از confirmation | `PIVOT_WAITING_FOR_CENTER_CLOSE` | `WAITING_FOR_CENTER_CLOSE` | lifecycle مرکز صریحاً OPEN است |
-| `PENDING_CONFIRMATION` | `PIVOT_CONFIRMED` | `CONFIRMED` | R شاهد راستِ بسته، معتبر و بدون نقض کامل است |
-| `CONFIRMED` | `PIVOT_INVALIDATED` | `INVALIDATED` | ارزیابی جاری عدم اعتبار confirmation را ثابت کرده است |
-| `INVALIDATED` | `PIVOT_RECONFIRMED` | `CONFIRMED` | ارزیابی جدید همه شروط تأیید را برآورده می‌کند |
-| وضعیت فعال مشمول قرارداد جانشینی | `PIVOT_SUPERSEDED` | `SUPERSEDED` | Pivot جانشین و رابطه صریح ثبت شده است |
-| هر وضعیت | `PIVOT_REEVALUATION_COMPLETED` | بدون تغییر | فقط audit؛ بدون تغییر projection |
+| ID | وضعیت قبلی | رویداد | وضعیت بعدی | شرط |
+|---|---|---|---|---|
+| M01 | UNSEEN | PIVOT_HISTORY_INSUFFICIENT | INSUFFICIENT_HISTORY | کمتر از L کندل چپ در دسترس و Gap داخلی وجود ندارد |
+| M02 | UNSEEN | PIVOT_WAITING_FOR_CENTER_CLOSE | WAITING_FOR_CENTER_CLOSE | lifecycle مرکز صریحاً OPEN و کیفیت موقت معتبر است |
+| M03 | UNSEEN | PIVOT_EVALUATION_BLOCKED | BLOCKED_DATA | کیفیت/Gap/ترتیب/metadata مانع ارزیابی است |
+| M04 | UNSEEN | PIVOT_CANDIDATE_OBSERVED | CANDIDATE | مرکز و L شاهد چپ بسته/معتبر؛ هنوز شاهد راست واجد شرایط نیست |
+| M05 | INSUFFICIENT_HISTORY | PIVOT_CANDIDATE_OBSERVED | CANDIDATE | تاریخچه چپ تکمیل و داده معتبر؛ هنوز شاهد راست واجد شرایط نیست |
+| M06 | INSUFFICIENT_HISTORY | PIVOT_CONFIRMATION_PENDING | PENDING_CONFIRMATION | تاریخچه چپ تکمیل؛ شاهد راست ناقص و بدون تناقض |
+| M07 | INSUFFICIENT_HISTORY | PIVOT_EVALUATION_BLOCKED | BLOCKED_DATA | داده تازه quality نامعتبر یا Gap داخلی دارد |
+| M08 | INSUFFICIENT_HISTORY | PIVOT_WAITING_FOR_CENTER_CLOSE | WAITING_FOR_CENTER_CLOSE | تاریخچه چپ کافی شده اما مرکز صریحاً OPEN است |
+| M09 | INSUFFICIENT_HISTORY | PIVOT_REJECTED | NO_PIVOT | تاریخچه کامل/معتبر و شرط هندسی نقض شده است |
+| M10 | CANDIDATE | PIVOT_CONFIRMATION_PENDING | PENDING_CONFIRMATION | شاهد راست مشاهده شده، R کامل نیست و تناقضی نیست |
+| M11 | CANDIDATE | PIVOT_REJECTED | NO_PIVOT | شاهد راست بسته/معتبر شرط هندسی را نقض می‌کند |
+| M12 | CANDIDATE | PIVOT_EVALUATION_BLOCKED | BLOCKED_DATA | کیفیت/Gap/ترتیب مانع نتیجه است |
+| M13 | CANDIDATE | PIVOT_HISTORY_INSUFFICIENT | INSUFFICIENT_HISTORY | اصلاح/حذف تاریخی L شاهد چپ را از دسترس خارج کرده؛ Gap داخلی نیست |
+| M14 | PENDING_CONFIRMATION | PIVOT_CONFIRMED | CONFIRMED | دقیقاً R شاهد راست متوالی، بسته، معتبر و بدون نقض کامل است |
+| M15 | PENDING_CONFIRMATION | PIVOT_REJECTED | NO_PIVOT | شاهد بسته/معتبر شرط هندسی را نقض می‌کند |
+| M16 | PENDING_CONFIRMATION | PIVOT_EVALUATION_BLOCKED | BLOCKED_DATA | Gap/quality/ترتیب مانع نتیجه قطعی است |
+| M17 | PENDING_CONFIRMATION | PIVOT_HISTORY_INSUFFICIENT | INSUFFICIENT_HISTORY | اصلاح/حذف تاریخی تاریخچه چپ را ناکافی کرده است |
+| M18 | WAITING_FOR_CENTER_CLOSE | PIVOT_CANDIDATE_OBSERVED | CANDIDATE | مرکز CLOSED و نهایی/معتبر؛ شاهد راست واجد شرایط نیست |
+| M19 | WAITING_FOR_CENTER_CLOSE | PIVOT_CONFIRMATION_PENDING | PENDING_CONFIRMATION | مرکز CLOSED/معتبر و شاهد راست ناقص ولی بدون تناقض است |
+| M20 | WAITING_FOR_CENTER_CLOSE | PIVOT_EVALUATION_BLOCKED | BLOCKED_DATA | پس از بسته‌شدن، quality یا Gap نامعتبر است |
+| M21 | WAITING_FOR_CENTER_CLOSE | PIVOT_HISTORY_INSUFFICIENT | INSUFFICIENT_HISTORY | پس از بسته‌شدن، L شاهد چپ کافی در مرز تاریخچه نیست |
+| M22 | WAITING_FOR_CENTER_CLOSE | PIVOT_REJECTED | NO_PIVOT | پس از بسته‌شدن و اعتبارسنجی، هندسه شرط را نقض می‌کند |
+| M23 | BLOCKED_DATA | PIVOT_WAITING_FOR_CENTER_CLOSE | WAITING_FOR_CENTER_CLOSE | علت Block رفع شده و lifecycle مرکز صریحاً OPEN است |
+| M24 | BLOCKED_DATA | PIVOT_HISTORY_INSUFFICIENT | INSUFFICIENT_HISTORY | علت Block رفع شده؛ فقط تاریخچه چپ ناکافی است |
+| M25 | BLOCKED_DATA | PIVOT_CANDIDATE_OBSERVED | CANDIDATE | علت رفع، داده معتبر و هنوز شاهد راست واجد شرایط نیست |
+| M26 | BLOCKED_DATA | PIVOT_CONFIRMATION_PENDING | PENDING_CONFIRMATION | علت رفع و شواهد راست ناقص ولی بدون تناقض‌اند |
+| M27 | BLOCKED_DATA | PIVOT_REJECTED | NO_PIVOT | پس از رفع Block، تناقض هندسی اثبات شده است |
+| M28 | CONFIRMED | PIVOT_INVALIDATED | INVALIDATED | تغییر مؤثر، confirmation نسل جاری را باطل می‌کند |
+| M29 | INVALIDATED | PIVOT_GENERATION_REOPENED | CANDIDATE | نسل قبلی پایان یافته؛ ورودی جدید معتبر و هنوز شاهد راست ندارد |
+| M30 | INVALIDATED | PIVOT_GENERATION_REOPENED | PENDING_CONFIRMATION | نسل جدید معتبر؛ شاهد راست ناقص و بدون تناقض |
+| M31 | INVALIDATED | PIVOT_GENERATION_REOPENED | BLOCKED_DATA | نسل جدید ایجاد می‌شود اما quality/Gap/ترتیب مانع است |
+| M32 | INVALIDATED | PIVOT_GENERATION_REOPENED | INSUFFICIENT_HISTORY | نسل جدید ایجاد می‌شود اما L تاریخچه چپ کافی نیست |
+| M33 | INVALIDATED | PIVOT_GENERATION_REOPENED | WAITING_FOR_CENTER_CLOSE | نسل جدید ایجاد می‌شود؛ مرکز صریحاً OPEN است |
+| M34 | INVALIDATED | PIVOT_RECONFIRMED | CONFIRMED | نسل جدید از ابتدا R شاهد کامل و معتبر دارد |
+| M35 | NO_PIVOT | PIVOT_GENERATION_REOPENED | CANDIDATE | داده مؤثر پس از نسل ردشده تغییر کرده و کاندید تازه می‌سازد |
+| M36 | NO_PIVOT | PIVOT_GENERATION_REOPENED | PENDING_CONFIRMATION | تغییر مؤثر، نسل تازه با شاهد راست ناقص می‌سازد |
+| M37 | NO_PIVOT | PIVOT_GENERATION_REOPENED | BLOCKED_DATA | تغییر مؤثر رخ داده ولی quality/Gap مانع است |
+| M38 | NO_PIVOT | PIVOT_GENERATION_REOPENED | INSUFFICIENT_HISTORY | تغییر مؤثر رخ داده ولی تاریخچه چپ کافی نیست |
+| M39 | وضعیت فعال غیرپایانی | PIVOT_SUPERSEDED | SUPERSEDED | successor با pivot_id مستقل و رابطه جانشینی صریح ثبت شده است |
+| M40 | هر وضعیت | PIVOT_REEVALUATION_COMPLETED | بدون تغییر | audit-only؛ فقط stream_sequence افزایش می‌یابد |
 
-قواعد تکمیلی:
+**مسیرهای عمداً ممنوع و جایگزین:**
 
-- `PIVOT_INVALIDATED` از `CANDIDATE` یا `PENDING_CONFIRMATION` ممنوع است؛ رد این وضعیت‌ها فقط `PIVOT_REJECTED → NO_PIVOT` است.
-- `PIVOT_CONFIRMED` فقط از `PENDING_CONFIRMATION` مجاز است؛ shortcut از `CANDIDATE` ممنوع است.
-- `BLOCKED_DATA` و `WAITING_FOR_CENTER_CLOSE` قابل ارزیابی مجددند؛ رفع علت، رویداد تاریخی را حذف نمی‌کند.
-- اصلاح مؤثر پس از `NO_PIVOT` باید نسل/ارزیابی تازه بسازد و رویداد رد قبلی immutable بماند.
-- هر transition باید from_state/to_state منطبق با ماتریس داشته باشد؛ عدم تطابق transition conflict است.
-- در رقابت دو Worker از Pending، Worker ردکننده `PIVOT_REJECTED` می‌فرستد، نه `PIVOT_INVALIDATED`.
+- INVALIDATED → PIVOT_CONFIRMED ممنوع است؛ اگر شواهد کامل‌اند PIVOT_RECONFIRMED و اگر ناقص‌اند PIVOT_GENERATION_REOPENED با وضعیت متناظر استفاده می‌شود.
+- INVALIDATED → PIVOT_INVALIDATED ممنوع است؛ generation قبلی پایان یافته و reevaluation باید نسل تازه بسازد.
+- INSUFFICIENT_HISTORY → CONFIRMED ممنوع است؛ ابتدا history تکمیل و وضعیت از Candidate/Pending عبور می‌کند.
+- WAITING_FOR_CENTER_CLOSE → CONFIRMED ممنوع است؛ ابتدا مرکز بسته، OHLC نهایی اعتبارسنجی و Candidate/Pending ایجاد می‌شود.
+- BLOCKED_DATA → CONFIRMED ممنوع است؛ ابتدا علت Block رفع و وضعیت به Candidate/Pending برمی‌گردد.
+- CANDIDATE → CONFIRMED ممنوع است؛ R شاهد باید از مسیر Pending تکمیل شود.
+- PENDING_CONFIRMATION → WAITING_FOR_CENTER_CLOSE ممنوع است؛ مرکز باید قبل از ایجاد Candidate/Pending بسته شده باشد. گزارش دیرهنگام OPEN پس از ورود به Pending، ابتدا با PIVOT_EVALUATION_BLOCKED و reason ناسازگاری lifecycle مسدود می‌شود.
+- NO_PIVOT → PIVOT_CONFIRMED ممنوع است؛ فقط generation تازه از مسیر Candidate/Pending مجاز است.
+- SUPERSEDED terminal است؛ خروجی از آن در BASE-001 تعریف نمی‌شود.
+- نبود تاریخچه چپ در ابتدای داده با Gap داخلی یکی نیست؛ اگر انتظار slot طبق HIST-002 وجود دارد ولی داده مفقود است، BLOCKED_DATA ثبت می‌شود.
+
+**قواعد مشترک جدول:**
+
+- هر transition باید from_state، event_type، to_state، generation فعال و fingerprint مؤثر را با هم اعتبارسنجی کند؛ عدم تطابق transition conflict است و هیچ event دامنه‌ای پذیرفته نمی‌شود.
+- برای M29–M38، generation_no دقیقاً یک واحد افزایش می‌یابد؛ در سایر انتقال‌ها ثابت می‌ماند.
+- هر Mxx آزمون مثبت و منفی مستقل دارد: مثبت تمام شروط را برقرار می‌کند؛ منفی فقط یک شرط لازم را نقض می‌کند و باید بدون event پذیرفته‌شده، بدون افزایش sequence و بدون تغییر projection رد شود.
+- PIVOT_REJECTED فقط رد نسل تأییدنشده؛ PIVOT_INVALIDATED فقط پایان نسل Confirmed؛ PIVOT_RECONFIRMED فقط آغاز نسل جدید Confirmed پس از invalidation است.
 
 **معنای دقیق sequence و version:**
 
@@ -404,7 +457,7 @@ event_id = idempotency_key
 
 **آزمون مورد انتظار T32:** یکسان بودن idempotency_key با payload متفاوت باید integrity error بدهد و هیچ payload قبلی را تغییر ندهد.
 
-**آزمون مورد انتظار T33:** پس از Invalidation واقعی و سپس تأیید مجدد بر اساس revision جدید، event انتقال جدید با generation/transition identity جدید ثبت شود؛ اما replay هر یک از دو انتقال به‌تنهایی duplicate تولید نکند.
+**آزمون مورد انتظار T33:** پس از Invalidation واقعی، generation قبلی پایان یابد. با داده مؤثر جدید، نسل بعدی با identity جدید ساخته شود؛ اگر شواهد کامل است PIVOT_RECONFIRMED و اگر ناقص است PIVOT_GENERATION_REOPENED به وضعیت Pending/Candidate/Blocked/Insufficient/Waiting ثبت شود. replay هر انتقال duplicate نسازد.
 
 **آزمون مورد انتظار T45 — Revision سراسری نامرتبط:** یک Pivot Confirmed با `effective_window_fingerprint=W-A` در `data_revision_id=R100` ثبت شود. سپس revision سراسری به R101 تغییر کند، در حالی که تمام داده و metadata مؤثر پنجره بدون تغییر مانده‌اند. اجرای مجدد باید همان `idempotency_key` و همان `canonical_event_payload` را تولید کند؛ فقط envelope provenance می‌تواند R101 را نشان دهد. عملیات باید no-op باشد، integrity conflict رخ ندهد و تعداد `PIVOT_CONFIRMED` افزایش نیابد.
 
@@ -625,6 +678,101 @@ Highها و Lowها باید مستقل ارزیابی شوند. اگر هر د�
 | T43 | کندل سمت راست لازم پس از زمان مورد انتظار داده مفقود باشد | BLOCKED_DATA طبق قرارداد DATA-001/HIST-002، نه Confirmed |
 | T44 | R شاهد سمت راست بسته و معتبر بدون نقض شرط | فقط پس از تکمیل R شاهد، یک Confirmed ثبت شود |
 
+**آزمون‌های مثبت/منفی ماتریس انتقال (T56–T135):**
+
+هر ردیف Mxx دقیقاً به یک آزمون مثبت و یک آزمون منفی نگاشت می‌شود. آزمون مثبت باید انتقال مجاز را append کند؛ آزمون منفی فقط یک شرط لازم همان ردیف را نقض می‌کند و باید append را رد کند. در تمام آزمون‌های منفی، event log، stream_sequence، state_version و projection بدون تغییر می‌مانند.
+
+| انتقال | مثبت | منفی | انتظار منفی |
+|---|---:|---:|---|
+| M01 | T56 | T96 | history کافی یا Gap داخلی وجود دارد؛ HISTORY_INSUFFICIENT رد شود |
+| M02 | T57 | T97 | lifecycle مرکز OPEN صریح نیست یا quality نامعتبر است |
+| M03 | T58 | T98 | داده معتبر و قابل ارزیابی است؛ BLOCKED رد شود |
+| M04 | T59 | T99 | مرکز یا یکی از L شاهدها باز/نامعتبر است |
+| M05 | T60 | T100 | history چپ هنوز ناکافی یا داده نامعتبر است |
+| M06 | T61 | T101 | هیچ شاهد راست وجود ندارد یا R کامل/متناقض است |
+| M07 | T62 | T102 | علت Block وجود ندارد یا صرفاً history boundary است |
+| M08 | T63 | T103 | مرکز بسته است یا quality/lifecycle ناشناخته است |
+| M09 | T64 | T104 | هندسه هنوز کاندید معتبر است یا شواهد کامل نیست |
+| M10 | T65 | T105 | هیچ شاهد راست مشاهده نشده یا شاهد ناقض است |
+| M11 | T66 | T106 | شاهد راست باز/نامعتبر است یا نامساوی نقض نشده |
+| M12 | T67 | T107 | هیچ مانع داده‌ای/Gap وجود ندارد |
+| M13 | T68 | T108 | L تاریخچه چپ کافی است یا فقط Gap داخلی وجود دارد |
+| M14 | T69 | T109 | R شاهد متوالی/بسته/معتبر کامل نیست |
+| M15 | T70 | T110 | هیچ شاهد معتبر ناقضی وجود ندارد |
+| M16 | T71 | T111 | داده کامل و معتبر است؛ BLOCKED مجاز نیست |
+| M17 | T72 | T112 | history چپ کافی است یا فقدان صرفاً Gap داخلی است |
+| M18 | T73 | T113 | مرکز هنوز OPEN است یا OHLC نهایی نامعتبر است |
+| M19 | T74 | T114 | هیچ شاهد راست نیست یا R کامل/متناقض است |
+| M20 | T75 | T115 | quality و Gap معتبرند؛ BLOCKED مجاز نیست |
+| M21 | T76 | T116 | L تاریخچه کافی است یا مسئله درون‌توالی Gap است |
+| M22 | T77 | T117 | هندسه هنوز معتبر است یا مرکز نهایی نشده است |
+| M23 | T78 | T118 | lifecycle مرکز OPEN نیست یا علت قبلی Block هنوز باقی است |
+| M24 | T79 | T119 | تاریخچه چپ کافی است یا Gap داخلی وجود دارد |
+| M25 | T80 | T120 | علت Block رفع نشده یا شاهد راست موجود است |
+| M26 | T81 | T121 | علت Block رفع نشده یا R کامل/متناقض است |
+| M27 | T82 | T122 | علت Block رفع نشده یا هندسه نقض نشده است |
+| M28 | T83 | T123 | وضعیت قبلی Confirmed نیست یا داده مؤثر تناقض را ثابت نمی‌کند |
+| M29 | T84 | T124 | fingerprint مؤثر جدید نیست یا داده برای Candidate نامعتبر است |
+| M30 | T85 | T125 | fingerprint مؤثر جدید نیست یا شروط Pending برقرار نیست |
+| M31 | T86 | T126 | داده و metadata معتبرند و مانع Block وجود ندارد |
+| M32 | T87 | T127 | تاریخچه چپ کافی است یا Gap داخلی به‌جای history boundary وجود دارد |
+| M33 | T88 | T128 | مرکز صریحاً OPEN نیست یا کیفیت موقت نامعتبر است |
+| M34 | T89 | T129 | R شاهد کامل نیست یا parent invalidation نادرست است |
+| M35 | T90 | T130 | داده مؤثر نسبت به نسل NO_PIVOT تغییر نکرده است |
+| M36 | T91 | T131 | داده مؤثر تغییر نکرده یا شروط Pending برقرار نیست |
+| M37 | T92 | T132 | هیچ quality/Gap مانعی وجود ندارد |
+| M38 | T93 | T133 | تاریخچه چپ کافی است یا صرفاً Gap داخلی وجود دارد |
+| M39 | T94 | T134 | successor مستقل یا رابطه جانشینی صریح وجود ندارد |
+| M40 | T95 | T135 | audit event به‌اشتباه projection را تغییر می‌دهد یا sequence/version را رعایت نمی‌کند |
+
+**آزمون‌های مستقل اصلاح تاریخی، Gap، crash و رقابت:**
+
+- **T136 — چند اصلاح تاریخی در یک generation فعال:** پس از شروع G1 سه اصلاح مؤثر متوالی روی کندل‌های همسایه اعمال شود؛ پنجره‌های وابسته هر بار reevaluate و fingerprint مطابق ورودی جاری تغییر کند، اما generation_no تا پایان G1 ثابت بماند. eventها append-only و replay deterministic باشند.
+- **T137 — بازگشت از INVALIDATED به Pending:** G1 invalidated شود؛ اصلاح مؤثر بعدی G2 را با PIVOT_GENERATION_REOPENED → PENDING_CONFIRMATION آغاز کند. تا تکمیل R شاهد Confirmed ممنوع؛ پس از تکمیل شواهد، PIVOT_RECONFIRMED همان G2 را Confirmed کند.
+- **T138 — رفع Gap با درج تاریخی:** پنجره BLOCKED_DATA/GAP_UNRESOLVED باشد؛ HISTORICAL_INSERT مطابق HIST-002 انجام شود؛ fingerprint همسایگی/Gap تغییر و تمام پنجره‌های affected از توالی قدیم و جدید reevaluate شوند. نتیجه بر اساس داده نهایی و قرارداد HIST-002 تعیین شود.
+- **T139 — رفع Gap با اصلاح/حذف رکورد نامعتبر:** رکورد مانع پیوستگی اصلاح/حذف شود؛ fingerprint پنجره‌های متأثر تغییر کند، پنجره‌های نامرتبط ثابت بمانند و global revision نامرتبط وارد هویت رویداد نشود.
+- **T140 — crash قبل از commit append:** worker پیش از commit پایدار متوقف شود؛ پس از restart event پذیرفته‌شده وجود نداشته باشد و retry همان transition را یک‌بار ثبت کند.
+- **T141 — crash پس از append و پیش از projection:** append پایدار commit شده ولی projector event را اعمال نکرده باشد؛ پس از restart projector از آخرین applied sequence ادامه دهد و event را دقیقاً یک‌بار در projection مؤثر کند. applied_event_id/sequence از double-apply جلوگیری کند.
+- **T142 — crash پس از projection و پیش از acknowledgement:** retry همان event_id باید no-op باشد؛ projection و log دوبل نشوند.
+- **T143 — رقابت Workerها با ورودی‌های متفاوت:** دو worker با expected state/sequence یکسان و fingerprintهای W-A/W-B متفاوت append بخواهند. فقط ورودی مجاز طبق CAS و مرجع ordering داده پذیرفته شود؛ بازنده reload و reevaluate کند. اگر ordering طبق HIST-002 قابل تعیین نیست، نتیجه قطعی انتخاب نشود و BLOCKED_DATA/REVISION_ORDER_UNRESOLVED ثبت شود.
+- **T144 — worker قدیمی پس از worker جدید:** worker با revision/sequence قدیمی پس از پذیرش ورودی جدید append بخواهد؛ stale رد شود، مگر همان event_id قبلاً ثبت شده باشد که در آن صورت فقط no-op است.
+- **T145 — fingerprint همسایگی و Gap:** درج/حذف/اصلاح کندل در neighbor slots مؤثر یا تغییر classification/adjacency یک Gap، fingerprint را تغییر دهد؛ تغییر دور از پنجره که همسایگی/Gap را عوض نمی‌کند fingerprint را ثابت نگه دارد.
+- **T146 — golden fixture canonical JSON:** canonical JSON دقیق fixture باید byte-for-byte برابر expected باشد؛ مقایسه صرف Hash کافی نیست.
+
+```json
+{
+  "canonicalization_schema": "BASE001-CJ-1",
+  "decimal_price": "110",
+  "event_type": "PIVOT_CONFIRMED",
+  "nullable_note": null,
+  "pivot_id": "P-1"
+}
+```
+
+Expected canonical JSON (بدون whitespace):
+```text
+{"canonicalization_schema":"BASE001-CJ-1","decimal_price":"110","event_type":"PIVOT_CONFIRMED","nullable_note":null,"pivot_id":"P-1"}
+```
+
+Expected canonical UTF-8 bytes (Hex، بدون BOM):
+```text
+7b2263616e6f6e6963616c697a6174696f6e5f736368656d61223a22424153453030312d434a2d31222c22646563696d616c5f7072696365223a22313130222c226576656e745f74797065223a225049564f545f434f4e4649524d4544222c226e756c6c61626c655f6e6f7465223a6e756c6c2c227069766f745f6964223a22502d31227d
+```
+
+Hash input prefix: UTF-8 `BASE001:GOLDEN_FIXTURE:v1` followed by one NUL byte. Expected prefix Hex:
+```text
+424153453030313a474f4c44454e5f464958545552453a763100
+```
+
+Expected SHA-256 of (prefix bytes || canonical JSON bytes):
+```text
+7a4c29014382ce90db1f0e035300697db1cd8836032a8a41fc7ea0dfe74df2c4
+```
+
+T146 باید canonical JSON، canonical bytes/Hex و SHA-256 را مستقل assert کند. جابه‌جایی ترتیب کلیدهای ورودی باید همین expectedها را بسازد؛ تغییر null به absence باید JSON/bytes/hash را تغییر دهد.
+
+- **T147 — golden fixture negative control:** تغییر یک byte، حذف null، تغییر Decimal یا prefix باید expected JSON/bytes یا digest را تغییر دهد؛ مقایسه صرف دو Hash تولیدشده توسط خود implementation کافی نیست.
+
 ### خواص سراسری (Property / Regression)
 
 - **Prefix causality:** اجرای الگوریتم فقط با داده قابل مشاهده تا T نباید از داده بعد از T استفاده کند.
@@ -663,6 +811,10 @@ Highها و Lowها باید مستقل ارزیابی شوند. اگر هر د�
 | D22 | ماتریس انتقال وضعیت و معنای رویدادهای رد/ابطال/تأیید مجدد | پیشنهاد در بخش 6.1 و 6.5؛ OPEN |
 | D23 | قرارداد canonical serialization و fingerprint/hash | پیشنهاد در بخش 6.5؛ OPEN |
 | D24 | تفکیک stream_sequence از state_version و رفتار رویدادهای audit-only | پیشنهاد در بخش 6.5؛ OPEN |
+| D25 | قرارداد generation، پایان/بازگشایی و پیوند invalidation/reconfirmation | پیشنهاد در بخش 6.2.2 و ماتریس؛ OPEN |
+| D26 | تکمیل ماتریس انتقال و آزمون مثبت/منفی تمام ردیف‌ها | پیشنهاد در بخش 6.5 و آزمون‌ها؛ OPEN |
+| D27 | قرارداد همسایگی/GAP در effective_window_fingerprint و هم‌راستایی با HIST-002 | وابسته به HIST-002؛ OPEN |
+| D28 | بازیابی crash میان append/projection و golden serialization fixture | پیشنهاد در آزمون‌ها؛ OPEN |
 
 ### وابستگی‌ها
 
@@ -683,7 +835,10 @@ BASE-001 فقط زمانی برای تصویب نهایی آماده است که
 - Event Idempotency برای retry، restart، replay و worker هم‌زمان با fingerprint مؤثر پنجره، uniqueness اتمیک، کنترل نسخه قبلی/CAS و ترتیب علّی per-pivot اثبات شود؛
 - Revision سراسری از revision مؤثر پنجره تفکیک شود و شناسه revision نامرتبط نتواند کلید Confirmed را تغییر دهد؛
 - lifecycle بازبودن کندل به‌صورت `WAITING_FOR_CENTER_CLOSE` از `BLOCKED_DATA`، کیفیت نامعتبر و Gap مستقل و قابل تشخیص باشد؛
-- ماتریس انتقال وضعیت، از جمله رد کاندیدای Pending، invalidation فقط پس از confirmation و reconfirmation پس از invalidation، بدون انتقال مبهم تصویب شود؛
+- مسیرهای خروج از INSUFFICIENT_HISTORY و WAITING_FOR_CENTER_CLOSE، بازیابی INVALIDATED، انتقال‌های ممنوع و آزمون مثبت/منفی متناظر هر ردیف تصویب شوند؛
+- generation lifecycle، generation_id، زمان ایجاد/پایان، رفتار اصلاح‌های تاریخی متوالی و پیوند PIVOT_REJECTED/PIVOT_INVALIDATED/PIVOT_RECONFIRMED تصویب و آزمون شوند؛
+- effective_window_fingerprint با HIST-002 برای neighbor slots، adjacency و Gap هماهنگ شود؛
+- crash recovery میان append/projection و golden canonical JSON/bytes/Hex/SHA-256 با fixture مستقل آزمون شوند؛
 - قرارداد byte-level serialization و semantics دقیق `stream_sequence`/`state_version` تصویب شود;
 - نمایش عددی مقایسه High/Low با DATA-001 و SYM-001 هماهنگ و بدون نرمال‌سازی خاموش تصویب شود؛
 - رفتار plateau، هم‌زمانی High/Low و داده ناکافی بدون ابهام باشد؛
