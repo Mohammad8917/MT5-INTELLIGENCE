@@ -86,7 +86,8 @@ High و Low هر کندل مستقل بررسی می‌شوند. یک کندل �
 - `PENDING_CONFIRMATION`: کاندید هندسی وجود دارد، ولی همه R کندل سمت راست هنوز طبق قرارداد مصوب بسته/قابل‌استفاده شناخته نشده‌اند.
 - `CONFIRMED`: شرط هندسی برقرار است و همه شواهد لازم معتبر و واجد شرایط‌اند.
 - `NO_PIVOT`: پنجره کامل و معتبر بررسی شده، اما شرط هندسی برقرار نیست.
-- `BLOCKED_DATA`: داده مفقود، ناسازگار، تکراری، نامرتب یا Gap مانع نتیجه قطعی است.
+- `WAITING_FOR_CENTER_CLOSE`: منبع lifecycle کندل مبدأ را صریحاً `OPEN` اعلام کرده و کیفیت داده موقت قابل‌اعتماد است؛ تا بسته‌شدن کندل ارزیابی هندسی قطعی انجام نمی‌شود. این وضعیت به‌خودی‌خود داده خراب نیست.
+- `BLOCKED_DATA`: داده مفقود، ناسازگار، تکراری، نامرتب، کیفیت نامعتبر یا Gap مانع نتیجه قطعی است؛ علت دقیق جداگانه ثبت می‌شود و الزاماً به معنی خرابی داده نیست.
 - `INSUFFICIENT_HISTORY`: کندل‌های لازم سمت چپ یا سابقه موردنیاز در دسترس نیستند.
 
 این‌ها وضعیت ارزیابی‌اند؛ وضعیت جاری از تاریخچه رویدادها و نسخه داده بازسازی می‌شود. تعریف نهایی status code و علت‌های مسدودشدن به DATA-001/HIST-002 وابسته است.
@@ -98,21 +99,21 @@ High و Low هر کندل مستقل بررسی می‌شوند. یک کندل �
 
 **پیش‌شرط ارزیابی مرکز و تفکیک وضعیت باز از کیفیت داده:**
 
-- `CENTER_BAR_OPEN` فقط وقتی مجاز است که منبع/قرارداد DATA-001 وضعیت چرخه عمر کندل مبدأ را صریحاً `OPEN` اعلام یا اثبات کند. در این حالت کندل هنوز نهایی نشده است؛ OHLC مشاهده‌شده ممکن است از نظر قالب و دامنه فعلاً قابل‌خواندن باشد، اما شاهد نهایی هندسی نیست. هیچ Candidate هندسی منتشر نمی‌شود و ارزیابی پنجره `BLOCKED_DATA` با علت `CENTER_BAR_OPEN` می‌گیرد.
-- وضعیت چرخه عمر کندل و کیفیت داده دو محور جدا هستند: برای نمونه `bar_state=OPEN` و `data_quality=VALID_PARTIAL` با `bar_state=CLOSED` و `data_quality=VALID_FINAL` یکی نیستند. نام دقیق فیلدها تا DATA-001 باز است؛ این تفکیک معنایی الزامی است.
-- اگر کندل صریحاً باز نباشد اما OHLC ناقص/نامعتبر، timestamp ناسازگار، ترتیب خراب یا metadata نامعتبر داشته باشد، علت باید `INVALID_OHLC`، `INVALID_TIMESTAMP`، `INVALID_METADATA` یا علت دقیق مصوب باشد؛ نباید `CENTER_BAR_OPEN` ثبت شود. داده نامعتبر نباید با برچسب «باز» پنهان شود.
+- اگر منبع DATA-001 lifecycle کندل مبدأ را صریحاً `OPEN` اعلام کند و کیفیت داده موقت قابل‌اعتماد باشد، وضعیت ارزیابی `WAITING_FOR_CENTER_CLOSE` است. هیچ Candidate هندسی منتشر نمی‌شود و High/Low موقت مصرف نمی‌شود؛ این وضعیت مستقل از `BLOCKED_DATA` است.
+- lifecycle کندل و کیفیت داده دو محور مستقل‌اند: `bar_state=OPEN` و `data_quality=VALID_PARTIAL` در برابر `bar_state=CLOSED` و `data_quality=VALID_FINAL`. نام دقیق فیلدها تا DATA-001 باز است.
+- اگر OHLC ناقص/نامعتبر، timestamp ناسازگار، ترتیب خراب یا metadata نامعتبر باشد، وضعیت `BLOCKED_DATA` با علت دقیق مانند `INVALID_OHLC`، `INVALID_TIMESTAMP` یا `INVALID_METADATA` است؛ نباید با برچسب انتظار بسته‌شدن پنهان شود.
 - اگر کندل مورد انتظار اصلاً وجود ندارد، مسئله Gap/داده مفقود است، نه کندل باز؛ علت مربوط به `MISSING_EXPECTED_BAR` یا `GAP_UNRESOLVED` در `BLOCKED_DATA` ثبت می‌شود. پیش از موعد انتظار، پنجره می‌تواند Pending بماند.
-- اگر وضعیت OPEN و کیفیت نامعتبر هم‌زمان گزارش شوند، کیفیت نامعتبر مانع استفاده از داده است و علت کیفیت نامعتبر جداگانه حفظ می‌شود؛ صرف OPEN بودن، خطای OHLC یا timestamp را معتبر نمی‌کند.
+- اگر وضعیت OPEN و کیفیت نامعتبر هم‌زمان گزارش شوند، کیفیت نامعتبر اولویت مانع استفاده دارد: خروجی `BLOCKED_DATA` با علت کیفیت نامعتبر است و lifecycle=OPEN نیز metadata مستقل می‌ماند.
 - پس از اعلام بسته‌شدن، کندل باید با OHLC نهایی و metadata نهایی دوباره اعتبارسنجی شود. تغییر وضعیت OPEN به CLOSED به‌تنهایی تضمین‌کننده معتبر بودن کندل نیست.
-- تا زمانی که وضعیت lifecycle و quality از منبع قابل تشخیص نباشند، وضعیت `BLOCKED_DATA` با علت `BAR_STATE_OR_QUALITY_UNKNOWN` مناسب‌تر از حدس‌زدن `CENTER_BAR_OPEN` است.
+- تا زمانی که lifecycle یا quality از منبع قابل تشخیص نباشد، وضعیت `BLOCKED_DATA` با علت `BAR_STATE_OR_QUALITY_UNKNOWN` مناسب‌تر از حدس‌زدن `WAITING_FOR_CENTER_CLOSE` است.
 
-با بسته و معتبر شدن کندل مبدأ، پنجره دوباره ارزیابی می‌شود. `CENTER_BAR_OPEN` یک علت مشخصِ نهایی‌نبودن کندل است، نه مترادف عمومی داده ناقص، نامعتبر یا Gap.
+با بسته‌شدن کندل مبدأ، `WAITING_FOR_CENTER_CLOSE` خاتمه می‌یابد و OHLC نهایی دوباره اعتبارسنجی می‌شود. اگر معتبر باشد ارزیابی هندسی آغاز می‌شود؛ در غیر این صورت `BLOCKED_DATA` با علت کیفیت ثبت می‌شود.
 
 **مثال تفکیک وضعیت مرکز:**
 
 فرض کنید کندل C3 قرار است مرکز Pivot باشد:
-- حالت A: منبع صریحاً C3 را `OPEN` گزارش می‌کند؛ OHLC موقت فعلاً قابل parse است و کیفیت آن `VALID_PARTIAL` است. خروجی `BLOCKED_DATA/CENTER_BAR_OPEN` است؛ High/Low موقت C3 در تشخیص Pivot مصرف نمی‌شود.
-- حالت B: منبع C3 را `CLOSED` گزارش می‌کند، اما High برابر NaN یا timestamp آن ناسازگار است. خروجی باید `BLOCKED_DATA/INVALID_OHLC` یا `BLOCKED_DATA/INVALID_TIMESTAMP` باشد؛ هرگز `CENTER_BAR_OPEN` نیست.
+- حالت A: منبع صریحاً C3 را `OPEN` گزارش می‌کند و OHLC موقت قابل‌خواندن است. خروجی `WAITING_FOR_CENTER_CLOSE` است؛ High/Low موقت C3 مصرف نمی‌شود.
+- حالت B: منبع C3 را `CLOSED` گزارش می‌کند، اما High برابر NaN یا timestamp آن ناسازگار است. خروجی `BLOCKED_DATA/INVALID_OHLC` یا `BLOCKED_DATA/INVALID_TIMESTAMP` است؛ هرگز `WAITING_FOR_CENTER_CLOSE` نیست.
 - حالت C: C3 بسته و معتبر است، اما کندل مورد انتظار بعدی در توالی وجود ندارد. پیش از موعد مورد انتظار وضعیت می‌تواند `PENDING_CONFIRMATION` باشد؛ پس از عبور از موعد مصوب، `BLOCKED_DATA/MISSING_EXPECTED_BAR` یا `GAP_UNRESOLVED` است.
 
 این سه حالت نباید با یک status/reason واحد ادغام شوند.
@@ -139,7 +140,7 @@ High و Low هر کندل مستقل بررسی می‌شوند. یک کندل �
 #### مثال عملی Candidate / Pending
 
 برای Swing High با (L=2)، (R=2)، Highهای C1..C3 برابر `[100, 104, 110]) و هر سه کندل بسته و معتبرند:
-- تا پیش از بسته‌شدن C3: C3 به دلیل `CENTER_BAR_OPEN` قابل Candidate شدن نیست.
+- تا پیش از بسته‌شدن C3: وضعیت `WAITING_FOR_CENTER_CLOSE` است و C3 قابل Candidate شدن نیست.
 - پس از بسته‌شدن C3 و پیش از مشاهده C4: C3 در وضعیت `CANDIDATE` است.
 - اگر C4 باز باشد و High موقت آن 108 باشد: C3 در `PENDING_CONFIRMATION` می‌ماند؛ مقدار 108 برای رد/تأیید مصرف نمی‌شود.
 - اگر C4 بسته شود و High آن 109 باشد: یک شاهد معتبر سمت راست داریم؛ C3 Pending می‌ماند.
@@ -179,15 +180,21 @@ High و Low هر کندل مستقل بررسی می‌شوند. یک کندل �
 - `PIVOT_CANDIDATE_OBSERVED`
 - `PIVOT_CONFIRMATION_PENDING`
 - `PIVOT_CONFIRMED`
+- `PIVOT_REJECTED` — رد کاندیدای تأییدنشده و انتقال به `NO_PIVOT`.
+- `PIVOT_EVALUATION_BLOCKED` — انتقال به `BLOCKED_DATA` با reason مشخص.
+- `PIVOT_WAITING_FOR_CENTER_CLOSE` — انتقال به وضعیت انتظار lifecycle.
 - `DATA_REVISION_DETECTED`
-- `PIVOT_REEVALUATION_COMPLETED`
-- `PIVOT_INVALIDATED`
-- `PIVOT_SUPERSEDED`
+- `PIVOT_REEVALUATION_COMPLETED` — رویداد audit-only و بدون تغییر projection.
+- `PIVOT_INVALIDATED` — فقط باطل‌کردن Pivotی که پیش‌تر در وضعیت جاری `CONFIRMED` بوده است.
+- `PIVOT_RECONFIRMED` — تأیید مجدد پس از invalidation پذیرفته‌شده.
+- `PIVOT_SUPERSEDED` — پایان وضعیت جاری با رابطه جانشینی صریح.
 
 `PIVOT_REVISION_DETECTED` نیز می‌تواند به‌عنوان رویداد دامنه‌ای برای پیوت استفاده شود، اما نباید جایگزین رویداد تغییر داده شود. هر رویداد باید به نسخه داده و نسخه الگوریتم مربوط ارجاع دهد.
 
-- `PIVOT_INVALIDATED`: ارزیابی مجدد نشان می‌دهد نتیجه قبلی دیگر با داده/قواعد مرجع معتبر نیست.
-- `PIVOT_SUPERSEDED`: نتیجه جدیدی با رابطه جانشینی صریح جایگزین نتیجه قبلی شده است.
+- `PIVOT_REJECTED` فقط برای رد کاندیدای تأییدنشده از `CANDIDATE` یا `PENDING_CONFIRMATION` به `NO_PIVOT` است؛ invalidation نیست.
+- `PIVOT_INVALIDATED` فقط از وضعیت جاری `CONFIRMED` به `INVALIDATED` مجاز است و به confirmation/generation باطل‌شده ارجاع می‌دهد. استفاده از آن برای `PENDING_CONFIRMATION` ممنوع است.
+- `PIVOT_RECONFIRMED` فقط از `INVALIDATED` به `CONFIRMED`، پس از reevaluation و تکمیل شروط R شاهد معتبر، مجاز است و به generation قبلی پیوند دارد.
+- `PIVOT_SUPERSEDED` فقط با رابطه جانشینی صریح و مرجع به Pivot جانشین پذیرفته می‌شود.
 - باطل‌شدن یک پیوت الزاماً به معنی وجود پیوت جایگزین نیست.
 - رکورد `PIVOT_CONFIRMED` اولیه دست‌نخورده می‌ماند؛ رویدادهای بعدی وضعیت جاری را تغییر می‌دهند.
 
@@ -294,6 +301,55 @@ event_id = idempotency_key
 
 **مواردی که نباید وارد کلید شوند:** زمان اجرای process، زمان retry، زمان دریافت مجدد یک پاسخ یکسان، شناسه تصادفی اجرا، PID، زمان دیواری ثبت‌شده توسط ماشین و ترتیب رسیدن threadها. این موارد باعث می‌شوند replay یک ورودی یکسان کلید تازه تولید کند. زمان‌های مشاهده و ثبت همچنان می‌توانند در payload ممیزی ثبت شوند، اما هویت رویداد را تعیین نمی‌کنند.
 
+**ماتریس انتقال وضعیت Pivot (قرارداد پیشنهادی):**
+
+انتقالی که در جدول نیامده ممنوع است و باید بدون append رویداد دامنه‌ای رد شود.
+
+| وضعیت قبلی | رویداد | وضعیت بعدی | شرط لازم |
+|---|---|---|---|
+| `CANDIDATE` | `PIVOT_CONFIRMATION_PENDING` | `PENDING_CONFIRMATION` | شاهد راست کامل نیست و تناقضی نیست |
+| `CANDIDATE` | `PIVOT_REJECTED` | `NO_PIVOT` | شاهد بسته/معتبر شرط هندسی را نقض کرده است |
+| `PENDING_CONFIRMATION` | `PIVOT_REJECTED` | `NO_PIVOT` | شاهد بسته/معتبر شرط هندسی را نقض کرده است |
+| `CANDIDATE` یا `PENDING_CONFIRMATION` | `PIVOT_EVALUATION_BLOCKED` | `BLOCKED_DATA` | کیفیت/Gap/ترتیب مانع ارزیابی قطعی است |
+| وضعیت ارزیابی پیش از confirmation | `PIVOT_WAITING_FOR_CENTER_CLOSE` | `WAITING_FOR_CENTER_CLOSE` | lifecycle مرکز صریحاً OPEN است |
+| `PENDING_CONFIRMATION` | `PIVOT_CONFIRMED` | `CONFIRMED` | R شاهد راستِ بسته، معتبر و بدون نقض کامل است |
+| `CONFIRMED` | `PIVOT_INVALIDATED` | `INVALIDATED` | ارزیابی جاری عدم اعتبار confirmation را ثابت کرده است |
+| `INVALIDATED` | `PIVOT_RECONFIRMED` | `CONFIRMED` | ارزیابی جدید همه شروط تأیید را برآورده می‌کند |
+| وضعیت فعال مشمول قرارداد جانشینی | `PIVOT_SUPERSEDED` | `SUPERSEDED` | Pivot جانشین و رابطه صریح ثبت شده است |
+| هر وضعیت | `PIVOT_REEVALUATION_COMPLETED` | بدون تغییر | فقط audit؛ بدون تغییر projection |
+
+قواعد تکمیلی:
+
+- `PIVOT_INVALIDATED` از `CANDIDATE` یا `PENDING_CONFIRMATION` ممنوع است؛ رد این وضعیت‌ها فقط `PIVOT_REJECTED → NO_PIVOT` است.
+- `PIVOT_CONFIRMED` فقط از `PENDING_CONFIRMATION` مجاز است؛ shortcut از `CANDIDATE` ممنوع است.
+- `BLOCKED_DATA` و `WAITING_FOR_CENTER_CLOSE` قابل ارزیابی مجددند؛ رفع علت، رویداد تاریخی را حذف نمی‌کند.
+- اصلاح مؤثر پس از `NO_PIVOT` باید نسل/ارزیابی تازه بسازد و رویداد رد قبلی immutable بماند.
+- هر transition باید from_state/to_state منطبق با ماتریس داشته باشد؛ عدم تطابق transition conflict است.
+- در رقابت دو Worker از Pending، Worker ردکننده `PIVOT_REJECTED` می‌فرستد، نه `PIVOT_INVALIDATED`.
+
+**معنای دقیق sequence و version:**
+
+- هر رویداد پذیرفته‌شده، اعم از وضعیت‌گذار یا audit-only، `stream_sequence` را دقیقاً یک واحد افزایش می‌دهد.
+- فقط رویدادی که projection را تغییر می‌دهد `state_version` را دقیقاً یک واحد افزایش می‌دهد. رویداد audit-only مانند `PIVOT_REEVALUATION_COMPLETED` یا ثبت provenance، state_version را ثابت نگه می‌دارد.
+- هر append باید `expected_previous_state_version`، `expected_previous_stream_sequence` و `previous_event_id` آخرین رویداد را کنترل کند. تخصیص sequence و append در تراکنش اتمیک انجام می‌شوند.
+- رویداد audit-only state version قبلی/بعدی برابر دارد ولی sequence جدید می‌گیرد؛ رویداد بعدی به event_id آن متصل می‌شود.
+- رویداد stale در sequence/version یا زنجیره previous_event_id رد می‌شود؛ expectedها خودکار بازنویسی نمی‌شوند.
+
+**قرارداد byte-level canonical serialization و Hash:**
+
+1. UTF-8 بدون BOM و بدون whitespace غیرمعنایی؛ serialization نسخه‌دار با `canonicalization_schema` اجباری.
+2. JSON canonical با کلیدهای مرتب‌شده بر اساس code point پس از Unicode NFC؛ کلید تکراری ممنوع؛ رشته‌ها NFC می‌شوند و raw source جداگانه حفظ می‌شود.
+3. قیمت و اعداد اعشاری هرگز JSON number یا binary float نیستند؛ رشته Decimal canonical بدون +، بدون leading zero غیرضروری و بدون trailing zero غیرمعنادارند؛ صفر `"0"` و `-0` نیز `"0"` است. اعداد صحیح ده‌دهی بدون leading zero هستند.
+4. `null` با فیلد غایب متفاوت است: nullable صریح با null serialise می‌شود و فیلد غایب حذف می‌شود؛ schema اجباری/اختیاری/nullable را تعیین می‌کند.
+5. timestampها UTC و RFC 3339 با precision ثابت schema هستند؛ timezoneهای معادل یک نمایش canonical دارند و precision بی‌صدا تغییر نمی‌کند.
+6. آرایه‌ها ترتیب معنایی خود را حفظ می‌کنند؛ setهای بدون ترتیب با کلید canonical عضوها مرتب می‌شوند؛ iteration order یک set/map ممنوع است.
+7. Boolean/null با literalهای استاندارد JSON؛ NaN و Infinity ممنوع.
+8. SHA-256 روی domain prefix نسخه‌دار و canonical bytes؛ digest به hex کوچک‌حرف ذخیره می‌شود. نمونه prefixها: `BASE001:PIVOT_ID:v1\0`، `BASE001:EVENT_IDENTITY:v1\0`، `BASE001:EFFECTIVE_WINDOW:v1\0`.
+9. event identity/payload، parameter manifest، pivot identity و effective window fingerprint همین قواعد را با schema و domain prefix مختص خود استفاده می‌کنند.
+10. raw source value و canonical representation هر دو برای ممیزی نگهداری می‌شوند؛ canonicalization مقدار خام را overwrite نمی‌کند.
+
+مثال: `110.0` و `110.00` هر دو به `"110"` می‌رسند؛ null و absence متفاوت‌اند؛ objectهای دارای ترتیب کلید ورودی متفاوت canonical bytes یکسان دارند؛ آرایه‌ها فقط در صورت تعریف set بدون ترتیب canonical-sort می‌شوند.
+
 **تفکیک Revision سراسری از Revision مؤثر پنجره:**
 
 1. `data_revision_id` سراسری فقط در envelope ممیزی/provenance نگهداری می‌شود و به‌تنهایی جزء `canonical_event_identity`، `idempotency_key` یا `canonical_event_payload` نیست. envelope ممیزی از payload canonical رویداد جداست؛ بنابراین تغییر شناسه snapshot سراسری نباید باعث تغییر کلید یا integrity conflict برای payload معنایی یکسان شود.
@@ -349,9 +405,17 @@ event_id = idempotency_key
 
 **آزمون مورد انتظار T48 — رویداد قدیمی پس از رویداد جدید:** ابتدا Invalidation با نسخه N+1 پذیرفته شود؛ سپس retry/replay یک Confirmed قدیمی که expected=N دارد برسد. اگر همان event_id قبلاً در log است، no-op؛ در غیر این صورت stale-transition conflict و عدم تغییر projection. وضعیت جاری نباید به Confirmed قدیمی برگردد.
 
-**آزمون مورد انتظار T49 — تفکیک OPEN از داده نامعتبر:** کندل مبدأ با lifecycle صریح OPEN و OHLC موقتِ قابل‌خواندن باید `BLOCKED_DATA/CENTER_BAR_OPEN` بدهد. fixture جدا با کندل CLOSED ولی High نامعتبر/NaN یا timestamp ناسازگار باید علت INVALID_DATA متناظر بدهد، نه CENTER_BAR_OPEN. پس از بسته‌شدن کندل اول، اعتبارسنجی OHLC نهایی باید دوباره اجرا شود.
+**آزمون مورد انتظار T49 — تفکیک lifecycle از کیفیت:** کندل مبدأ OPEN با کیفیت موقت قابل‌اعتماد باید `WAITING_FOR_CENTER_CLOSE` بدهد. fixture جدا با CLOSED و High نامعتبر/NaN یا timestamp ناسازگار باید `BLOCKED_DATA` با علت دقیق بدهد. پس از بسته‌شدن کندل اول، OHLC نهایی دوباره اعتبارسنجی شود.
 
 **آزمون مورد انتظار T50 — تفکیک Gap از کندل باز:** اگر کندل مورد انتظار در توالی وجود ندارد، علت `MISSING_EXPECTED_BAR`/`GAP_UNRESOLVED` باشد، نه CENTER_BAR_OPEN. پیش از موعد مورد انتظار، Pending مجاز است؛ پس از موعد مصوب DATA-001/HIST-002، BLOCKED_DATA با علت Gap ثبت می‌شود.
+
+**آزمون‌های تکمیلی:**
+- **T51 — ماتریس انتقال:** رد Pending فقط با `PIVOT_REJECTED → NO_PIVOT` پذیرفته شود؛ `PENDING_CONFIRMATION → PIVOT_INVALIDATED` و `CANDIDATE → PIVOT_CONFIRMED` رد شوند.
+- **T52 — audit-only:** `PIVOT_REEVALUATION_COMPLETED`، stream_sequence را افزایش دهد اما state_version را ثابت نگه دارد؛ رویداد بعدی به event_id آن متصل شود.
+- **T53 — canonicalization:** object با ترتیب کلید متفاوت، Decimalهای معادل و timestampهای UTC معادل باید canonical bytes و SHA-256 یکسان بسازند؛ raw values حفظ شوند.
+- **T54 — null/absence و collection:** فیلد غایب با null متفاوت باشد؛ آرایه مرتب و set بدون ترتیب مطابق schema canonical شوند؛ payload معنایی متفاوت Hash متفاوت بسازد.
+- **T55 — رقابت sequence/version:** دو worker هم‌زمان، یکی وضعیت‌گذار و دیگری audit-only، باید append اتمیک و زنجیره previous_event_id یکتا بسازند؛ state_version فقط برای transition افزایش یابد.
+
 
 جزئیات فنی atomic uniqueness، serialization و ذخیره‌سازی در این سند قرارداد رفتاری است، نه انتخاب فناوری یا طراحی کد؛ انتخاب backend و schema ذخیره‌سازی خارج از دامنه BASE-001 است.
 
@@ -544,7 +608,7 @@ Highها و Lowها باید مستقل ارزیابی شوند. اگر هر د�
 | T35 | قیمت 110.04 با Tick=0.10 | رد/Blocked؛ هیچ rounding یا ورود به مقایسه هندسی |
 | T36 | encodingهای 110.0 و 110.00 با مقدار canonical یکسان | نتیجه و fingerprint canonical یکسان؛ raw محفوظ |
 | T37 | تبدیل قیمت روی شبکه به Tick integer و قیمت خارج شبکه | تبدیل دقیق فقط روی شبکه؛ خارج شبکه رد شود |
-| T38 | کندل مبدأ باز | BLOCKED_DATA/CENTER_BAR_OPEN؛ Candidate منتشر نشود |
+| T38 | کندل مبدأ با lifecycle صریح OPEN و کیفیت موقت قابل‌اعتماد | WAITING_FOR_CENTER_CLOSE؛ Candidate منتشر نشود و OHLC موقت مصرف نشود |
 | T39 | کاندید High=110 و کندل سمت راست بسته با High=110 | رد فوری NO_PIVOT؛ تساوی سمت راست مجاز نیست |
 | T40 | کاندید High=110 و کندل سمت چپ برابر 110 | شرط سمت چپ برقرار؛ به‌تنهایی کاندید را رد نکند |
 | T41 | کندل سمت راست باز با High موقت 111 | High موقت مصرف نشود؛ Pending تا بسته‌شدن |
@@ -586,7 +650,10 @@ Highها و Lowها باید مستقل ارزیابی شوند. اگر هر د�
 | D18 | parameter_set_id و وابستگی pivot_id به L/R و سیاست‌های مؤثر | پیشنهاد deterministic در بخش 6.2.1؛ نیازمند تصویب |
 | D19 | Event Idempotency، fingerprint مؤثر پنجره، کنترل نسخه وضعیت و ترتیب علّی | پیشنهاد در بخش 6.5؛ نیازمند تصویب و هم‌راستاسازی با schema ذخیره‌سازی |
 | D20 | نمایش عددی مقایسه High/Low | پیشنهاد Decimal canonical پس از اعتبارسنجی؛ وابسته به DATA-001/SYM-001، OPEN |
-| D21 | جداسازی lifecycle کندل از data quality و علت CENTER_BAR_OPEN | پیشنهاد در بخش 4.1؛ وابسته به DATA-001/HIST-002، OPEN |
+| D21 | جداسازی lifecycle کندل از data quality و تعریف WAITING_FOR_CENTER_CLOSE | پیشنهاد در بخش 4.1؛ وابسته به DATA-001/HIST-002، OPEN |
+| D22 | ماتریس انتقال وضعیت و معنای رویدادهای رد/ابطال/تأیید مجدد | پیشنهاد در بخش 6.1 و 6.5؛ OPEN |
+| D23 | قرارداد canonical serialization و fingerprint/hash | پیشنهاد در بخش 6.5؛ OPEN |
+| D24 | تفکیک stream_sequence از state_version و رفتار رویدادهای audit-only | پیشنهاد در بخش 6.5؛ OPEN |
 
 ### وابستگی‌ها
 
@@ -606,7 +673,9 @@ BASE-001 فقط زمانی برای تصویب نهایی آماده است که
 - هویت pivot_id به L/R یا parameter_set_id content-addressed وابسته و با fixture اثبات شود؛
 - Event Idempotency برای retry، restart، replay و worker هم‌زمان با fingerprint مؤثر پنجره، uniqueness اتمیک، کنترل نسخه قبلی/CAS و ترتیب علّی per-pivot اثبات شود؛
 - Revision سراسری از revision مؤثر پنجره تفکیک شود و شناسه revision نامرتبط نتواند کلید Confirmed را تغییر دهد؛
-- lifecycle بازبودن کندل از کیفیت نامعتبر OHLC/metadata و از Gap/داده مفقود مستقل و قابل تشخیص باشد؛
+- lifecycle بازبودن کندل به‌صورت `WAITING_FOR_CENTER_CLOSE` از `BLOCKED_DATA`، کیفیت نامعتبر و Gap مستقل و قابل تشخیص باشد؛
+- ماتریس انتقال وضعیت، از جمله رد کاندیدای Pending، invalidation فقط پس از confirmation و reconfirmation پس از invalidation، بدون انتقال مبهم تصویب شود؛
+- قرارداد byte-level serialization و semantics دقیق `stream_sequence`/`state_version` تصویب شود;
 - نمایش عددی مقایسه High/Low با DATA-001 و SYM-001 هماهنگ و بدون نرمال‌سازی خاموش تصویب شود؛
 - رفتار plateau، هم‌زمانی High/Low و داده ناکافی بدون ابهام باشد؛
 - قرارداد کندل بسته و زمان دسترسی از DATA-001 روشن باشد؛
