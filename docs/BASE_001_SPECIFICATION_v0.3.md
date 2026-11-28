@@ -367,6 +367,7 @@ event_id = idempotency_key
 | M38 | NO_PIVOT | PIVOT_GENERATION_REOPENED | INSUFFICIENT_HISTORY | تغییر مؤثر رخ داده ولی تاریخچه چپ کافی نیست |
 | M39 | وضعیت فعال غیرپایانی | PIVOT_SUPERSEDED | SUPERSEDED | successor با pivot_id مستقل و رابطه جانشینی صریح ثبت شده است |
 | M40 | هر وضعیت | PIVOT_REEVALUATION_COMPLETED | بدون تغییر | audit-only؛ فقط stream_sequence افزایش می‌یابد |
+| M41 | PENDING_CONFIRMATION در generation بازشده پس از INVALIDATED | PIVOT_RECONFIRMED | CONFIRMED | R شاهد کامل است؛ parent_generation_id و invalidates_generation_id به نسل باطل‌شده متصل‌اند؛ generation_no ثابت می‌ماند |
 
 **مسیرهای عمداً ممنوع و جایگزین:**
 
@@ -384,7 +385,7 @@ event_id = idempotency_key
 **قواعد مشترک جدول:**
 
 - هر transition باید from_state، event_type، to_state، generation فعال و fingerprint مؤثر را با هم اعتبارسنجی کند؛ عدم تطابق transition conflict است و هیچ event دامنه‌ای پذیرفته نمی‌شود.
-- برای M29–M38، generation_no دقیقاً یک واحد افزایش می‌یابد؛ در سایر انتقال‌ها ثابت می‌ماند.
+- برای M29–M38 و M34، generation_no دقیقاً یک واحد افزایش می‌یابد؛ برای M41 نسل جدید قبلاً در M30 آغاز شده و generation_no ثابت می‌ماند؛ در سایر انتقال‌ها نیز ثابت است.
 - هر Mxx آزمون مثبت و منفی مستقل دارد: مثبت تمام شروط را برقرار می‌کند؛ منفی فقط یک شرط لازم را نقض می‌کند و باید بدون event پذیرفته‌شده، بدون افزایش sequence و بدون تغییر projection رد شود.
 - PIVOT_REJECTED فقط رد نسل تأییدنشده؛ PIVOT_INVALIDATED فقط پایان نسل Confirmed؛ PIVOT_RECONFIRMED فقط آغاز نسل جدید Confirmed پس از invalidation است.
 
@@ -395,6 +396,16 @@ event_id = idempotency_key
 - هر append باید `expected_previous_state_version`، `expected_previous_stream_sequence` و `previous_event_id` آخرین رویداد را کنترل کند. تخصیص sequence و append در تراکنش اتمیک انجام می‌شوند.
 - رویداد audit-only state version قبلی/بعدی برابر دارد ولی sequence جدید می‌گیرد؛ رویداد بعدی به event_id آن متصل می‌شود.
 - رویداد stale در sequence/version یا زنجیره previous_event_id رد می‌شود؛ expectedها خودکار بازنویسی نمی‌شوند.
+
+**قرارداد append/projection و بازیابی پس از Crash:**
+
+- event log منبع حقیقت است؛ projection یک نمای مشتق‌شده و قابل بازسازی است. append پذیرفته‌شده باید پیش از اعلام موفقیت، با event_id، stream_sequence، previous_event_id و idempotency uniqueness به‌صورت durable commit شود.
+- projector باید cursor پایدار `last_applied_stream_sequence` و `last_applied_event_id` داشته باشد. اعمال projection و جلو بردن cursor باید در یک تراکنش اتمیک انجام شود؛ `applied_event_id` یا sequence unique مانع double-apply است.
+- crash پیش از commit append یعنی هیچ event پذیرفته‌شده‌ای وجود ندارد. crash پس از commit و پیش از projection یعنی event در log می‌ماند و پس از restart از cursor دوباره اعمال می‌شود. crash پس از commit projection و پیش از acknowledgement یعنی retry همان event_id no-op است.
+- اگر پیاده‌سازی append و projection را در یک تراکنش واحد انجام دهد، حالت crash میان آن دو رخ نمی‌دهد؛ با این حال semantics قابل مشاهده باید با همین قرارداد recovery سازگار باشد. این سند انتخاب معماری ذخیره‌سازی را نهایی نمی‌کند.
+- دو worker با expected state/sequence یکسان و fingerprintهای متفاوت نمی‌توانند هر دو از یک predecessor transition متعارض append کنند. CAS/unique stream append فقط یک برنده دارد؛ بازنده باید state و ورودی authoritative را reload و reevaluate کند.
+- ترتیب authoritative اصلاح‌های تاریخی از worker arrival time یا ترتیب threadها استنتاج نمی‌شود؛ باید از sequence/revision semantics مصوب DATA-001/HIST-002 بیاید. اگر تقدم دو ورودی متفاوت قابل تعیین نیست، هیچ‌کدام نباید به‌عنوان حقیقت نهایی انتخاب شود و ارزیابی BLOCKED_DATA/REVISION_ORDER_UNRESOLVED می‌ماند.
+- اگر worker قدیمی بعد از پذیرش ورودی جدید برسد، stale است و رد می‌شود؛ تنها retry همان event_id قبلاً پذیرفته‌شده می‌تواند no-op باشد.
 
 **قرارداد byte-level canonical serialization و Hash:**
 
@@ -724,6 +735,7 @@ Highها و Lowها باید مستقل ارزیابی شوند. اگر هر د�
 | M38 | T93 | T133 | تاریخچه چپ کافی است یا صرفاً Gap داخلی وجود دارد |
 | M39 | T94 | T134 | successor مستقل یا رابطه جانشینی صریح وجود ندارد |
 | M40 | T95 | T135 | audit event به‌اشتباه projection را تغییر می‌دهد یا sequence/version را رعایت نمی‌کند |
+| M41 | T148 | T149 | generation بازشده از Pending بدون R شاهد کامل Reconfirmed شود یا parent invalidation نادرست باشد |
 
 **آزمون‌های مستقل اصلاح تاریخی، Gap، crash و رقابت:**
 
@@ -772,6 +784,8 @@ Expected SHA-256 of (prefix bytes || canonical JSON bytes):
 T146 باید canonical JSON، canonical bytes/Hex و SHA-256 را مستقل assert کند. جابه‌جایی ترتیب کلیدهای ورودی باید همین expectedها را بسازد؛ تغییر null به absence باید JSON/bytes/hash را تغییر دهد.
 
 - **T147 — golden fixture negative control:** تغییر یک byte، حذف null، تغییر Decimal یا prefix باید expected JSON/bytes یا digest را تغییر دهد؛ مقایسه صرف دو Hash تولیدشده توسط خود implementation کافی نیست.
+- **T148 — تکمیل generation بازشده:** پس از M30 و تکمیل R شاهد، PIVOT_RECONFIRMED از PENDING_CONFIRMATION به CONFIRMED در همان generation پذیرفته شود؛ generation_no افزایش اضافی نداشته باشد و invalidates_generation_id به نسل قبلی متصل بماند.
+- **T149 — رد Reconfirmed زودرس:** همان مسیر با R ناقص یا parent_generation_id/invalidates_generation_id نامنطبق رد شود؛ هیچ event پذیرفته‌شده و هیچ تغییر sequence/version/projection رخ ندهد.
 
 ### خواص سراسری (Property / Regression)
 
