@@ -279,7 +279,7 @@ event_id = idempotency_key
 - `algorithm_version` و `parameter_set_id`؛
 - fingerprint محتوایی ورودی مؤثر پنجره (OHLC و کلیدهای کندل‌های مبدأ، چپ و راست، وضعیت بسته/کیفیت و مشخصات قیمتی مؤثر)؛
 - `effective_window_fingerprint`: fingerprint deterministic فقط از داده و metadata مؤثر بر همین پنجره (کلید و OHLC کندل مرکز/چپ/راست، وضعیت lifecycle و quality، پیوستگی توالی/GAP و مشخصات قیمتی مؤثر). این fingerprint باید از مقادیر canonical و محتوای مؤثر ساخته شود، نه از شناسه سراسری revision؛
-- `effective_window_revision_id`، فقط اگر DATA-001/HIST-002 شناسه revision با دامنه دقیق همین پنجره یا اعضای مؤثر آن تعریف کنند و تغییر آن با تغییر واقعی ورودی مؤثر متناظر باشد. شناسه revision سراسری مجموعه‌داده به‌تنهایی وارد کلید نمی‌شود؛
+- شناسه‌های revision سراسری یا محلی می‌توانند در envelope ممیزی/provenance نگهداری شوند، اما به‌خودی‌خود جزء `canonical_event_identity` نیستند. اگر metadata نسخه‌دار واقعاً بر معنای محاسبه اثر دارد (برای مثال نسخه مشخصات نماد یا قواعد quality)، خودِ مقدار/نسخه مؤثر آن باید در `effective_window_fingerprint` بیاید؛ نه شناسه revision تصادفی یا سراسری؛
 - `previous_state_version` و `previous_transition_id`/نسل انتقال، برای اتصال رویداد به وضعیت علّی قبلی و تمایز تأیید مجدد واقعی پس از invalidation؛
 - شناسه/نسل ارزیابی فقط در صورتی که deterministic و تابع ورودی مؤثر و وضعیت قبلی باشد؛ شناسه اجرای تصادفی یا شمارنده محلی process ممنوع است.
 
@@ -287,7 +287,7 @@ event_id = idempotency_key
 
 **تفکیک Revision سراسری از Revision مؤثر پنجره:**
 
-1. `data_revision_id` سراسری فقط شناسه snapshot/نسخه کل مجموعه‌داده است و برای ردیابی provenance در payload نگهداری می‌شود؛ به‌تنهایی جزء `canonical_event_identity` یا `idempotency_key` نیست.
+1. `data_revision_id` سراسری فقط در envelope ممیزی/provenance نگهداری می‌شود و به‌تنهایی جزء `canonical_event_identity`، `idempotency_key` یا `canonical_event_payload` نیست. envelope ممیزی از payload canonical رویداد جداست؛ بنابراین تغییر شناسه snapshot سراسری نباید باعث تغییر کلید یا integrity conflict برای payload معنایی یکسان شود.
 2. هر ارزیابی باید `effective_window_fingerprint` را از محتوای canonical تمام ورودی‌هایی بسازد که واقعاً در نتیجه همان Pivot دخیل‌اند. تغییر revision سراسری بدون تغییر fingerprint پنجره، کلید رویداد را تغییر نمی‌دهد.
 3. اگر شناسه revision محلی/دامنه‌ای برای پنجره وجود دارد، فقط وقتی در هویت رویداد مجاز است که تغییرش معادل تغییر مؤثر داده/metadata پنجره باشد؛ شناسه‌ای که صرفاً به علت انتشار snapshot جدید عوض شده، بی‌اثر و خارج از کلید است.
 4. اگر اصلاح داده خارج از پنجره رخ دهد و هیچ وابستگی مؤثر (از جمله همسایگی، Gap یا مشخصات قیمت) را تغییر ندهد، اجرای مجدد نباید `PIVOT_CONFIRMED` تازه بسازد. اگر پنجره دوباره ارزیابی شد و همچنان همان وضعیت Confirmed را دارد، رویداد وضعیت‌گذار جدید لازم نیست؛ در صورت نیاز فقط رویداد ارزیابی/ممیزی مستقل با قرارداد خودش ثبت می‌شود.
@@ -307,7 +307,7 @@ event_id = idempotency_key
 
 **قواعد ذخیره‌سازی/تکرار:**
 1. درج رویداد و به‌روزرسانی projection/نسخه وضعیت باید اتمیک باشد؛ uniqueness روی `idempotency_key` و CAS روی نسخه وضعیت هر دو الزامی‌اند.
-2. اگر کلید قبلاً وجود دارد و payload canonical یکسان است، عملیات no-op است؛ اگر payload متفاوت است، integrity conflict و بدون overwrite.
+2. مقایسه payload برای تشخیص retry باید فقط روی `canonical_event_payload` انجام شود که شامل داده/انتقال معنایی رویداد است و شناسه snapshot سراسری، زمان مشاهده مجدد، زمان retry و سایر metadata صرفاً ممیزی را کنار می‌گذارد. اگر کلید و payload canonical یکسان‌اند، عملیات no-op است حتی اگر envelope provenance متفاوت باشد؛ اگر payload canonical متفاوت است، integrity conflict و بدون overwrite.
 3. replay فقط event log پذیرفته‌شده را با `stream_sequence` بازسازی می‌کند؛ replay هیچ رویدادی را دوباره append نمی‌کند.
 4. `PIVOT_CONFIRMED` برای هر انتقال مشخص فقط یک کلید دارد. تکرار همان انتقال همان کلید و همان نسخه قبلی را می‌سازد؛ رویداد تکراری یا transition موازی پذیرفته نمی‌شود.
 5. `PIVOT_INVALIDATED` فقط با expected version جاری و شواهد مؤثرِ ناسازگار پذیرفته می‌شود. ثبت Invalidation قدیمی پس از یک انتقال جدید ممنوع است.
@@ -332,7 +332,7 @@ event_id = idempotency_key
 
 **آزمون مورد انتظار T33:** پس از Invalidation واقعی و سپس تأیید مجدد بر اساس revision جدید، event انتقال جدید با generation/transition identity جدید ثبت شود؛ اما replay هر یک از دو انتقال به‌تنهایی duplicate تولید نکند.
 
-**آزمون مورد انتظار T45 — Revision سراسری نامرتبط:** یک Pivot Confirmed با `effective_window_fingerprint=W-A` در `data_revision_id=R100` ثبت شود. سپس revision سراسری به R101 تغییر کند، در حالی که تمام داده و metadata مؤثر پنجره بدون تغییر مانده‌اند. اجرای مجدد باید همان `idempotency_key` قبلی را تولید کند؛ تعداد `PIVOT_CONFIRMED` افزایش نیابد.
+**آزمون مورد انتظار T45 — Revision سراسری نامرتبط:** یک Pivot Confirmed با `effective_window_fingerprint=W-A` در `data_revision_id=R100` ثبت شود. سپس revision سراسری به R101 تغییر کند، در حالی که تمام داده و metadata مؤثر پنجره بدون تغییر مانده‌اند. اجرای مجدد باید همان `idempotency_key` و همان `canonical_event_payload` را تولید کند؛ فقط envelope provenance می‌تواند R101 را نشان دهد. عملیات باید no-op باشد، integrity conflict رخ ندهد و تعداد `PIVOT_CONFIRMED` افزایش نیابد.
 
 **آزمون مورد انتظار T46 — Revision مؤثر پنجره:** پس از T45، OHLC یا کیفیت یکی از کندل‌های مؤثر پنجره تغییر کند و fingerprint به W-B تبدیل شود. سیستم باید reevaluation را اجرا کند؛ اگر انتقال وضعیت جاری تغییر نمی‌کند، Confirmed تکراری نسازد. اگر ابتدا Invalidation و سپس reconfirmation واقعی رخ دهد، Confirmed جدید باید transition_id و previous_state_version جدید داشته باشد و replay آن duplicate نسازد.
 
