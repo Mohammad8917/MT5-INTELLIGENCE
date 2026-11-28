@@ -248,7 +248,8 @@ pivot_id = SHA256(canonical_pivot_identity)
 - `pivot_id` هویت منطقی ثابتِ نماد canonical، timeframe، کلید کندل مبدأ، نوع HIGH/LOW، parameter_set_id و algorithm_version است؛ revision داده یا generation آن را تغییر نمی‌دهد.
 - هر `pivot_id` دنباله generation مستقل دارد. `generation_no` از 1 شروع و فقط در append اتمیکِ آغاز generation افزایش می‌یابد؛ شمارنده محلی worker و زمان دیواری ممنوع است.
 - generation نخست با اولین رویداد ارزیابی state-changing پذیرفته‌شده برای Pivot ایجاد می‌شود؛ از جمله `PIVOT_HISTORY_INSUFFICIENT`، `PIVOT_WAITING_FOR_CENTER_CLOSE`، `PIVOT_EVALUATION_BLOCKED`، `PIVOT_CANDIDATE_OBSERVED` یا `PIVOT_REJECTED` در مسیر M42. در M42 generation ایجاد و در همان event با NO_PIVOT پایان می‌یابد؛ `generation_created_at` و `generation_ended_at` هر دو زمان ثبت همان event هستند. `PIVOT_REEVALUATION_COMPLETED` audit-only generation ایجاد نمی‌کند. زمان generation زمان ثبت event آغازگر است، نه زمان وقوع بازار یا revision_effective_time.
-- `generation_id` از SHA-256 روی domain prefix نسخه‌دار و canonical tuple شامل `pivot_id`، `generation_no`، `parent_generation_id` (برای نسل اول null)، `triggering_transition_identity` و `effective_window_fingerprint` در لحظه آغاز ساخته می‌شود. triggering_transition_identity باید deterministic و پیش از append قابل محاسبه باشد؛ event_id نهایی از همان identity مشتق می‌شود تا چرخه وابستگی ایجاد نشود.
+- `triggering_transition_identity` ابتدا و با domain prefix مستقل از canonical tuple قصد انتقال ساخته می‌شود: `event_type`، `pivot_id`، `from_state`/`to_state`، `algorithm_version`، `parameter_set_id`، expected previous state/transition و `effective_window_fingerprint`. این identity نباید شامل `generation_id`، `event_id`، `idempotency_key`، stream sequence، زمان اجرا یا provenance باشد.
+- هنگام آغاز generation، `generation_id` از SHA-256 با domain prefix مستقل و canonical tuple شامل `pivot_id`، `generation_no`، `parent_generation_id` (برای نسل اول null)، `triggering_transition_identity` و `effective_window_fingerprint` ساخته می‌شود. سپس `canonical_event_identity` با درج generation_id نهایی ساخته و `idempotency_key`/`event_id` از آن مشتق می‌شوند. در M34 و M42 این ترتیب مانع چرخه وابستگی است؛ در انتقال‌های generation موجود، همان generation_id جاری در event identity استفاده می‌شود.
 - generation تا وقتی وضعیت آن `CANDIDATE`، `PENDING_CONFIRMATION`، `WAITING_FOR_CENTER_CLOSE`، `INSUFFICIENT_HISTORY`، `BLOCKED_DATA` یا `CONFIRMED` است فعال می‌ماند. چند اصلاح تاریخی در یک generation فعال، همان نسل را reevaluate می‌کند؛ هر revision یا worker run به‌تنهایی نسل جدید نمی‌سازد.
 - generation فقط با انتقال پذیرفته‌شده به `NO_PIVOT`، `INVALIDATED` یا `SUPERSEDED` پایان می‌یابد. `generation_ended_at` زمان ثبت همان رویداد پایانی است. eventهای نسل پایان‌یافته immutable هستند.
 - `PIVOT_REJECTED` از UNSEEN فقط در مسیر M42 یک generation را ایجاد و همان لحظه با `NO_PIVOT` خاتمه می‌دهد؛ از CANDIDATE/PENDING نیز generation جاری را با `NO_PIVOT` خاتمه می‌دهد. اگر بعداً داده مؤثر تغییر کند، generation بعدی با `PIVOT_GENERATION_REOPENED` آغاز می‌شود؛ رویداد رد قبلی حذف یا بازنویسی نمی‌شود.
@@ -331,7 +332,7 @@ event_id = idempotency_key
 | M02 | UNSEEN | PIVOT_WAITING_FOR_CENTER_CLOSE | WAITING_FOR_CENTER_CLOSE | کیفیت/ترتیب/Gap مانع نیست؛ L تاریخچه چپ کافی است؛ lifecycle مرکز صریحاً OPEN و کیفیت موقت معتبر است |
 | M03 | UNSEEN | PIVOT_EVALUATION_BLOCKED | BLOCKED_DATA | کیفیت نامعتبر، Gap داخلی، ترتیب یا metadata نامعتبر مانع ارزیابی است؛ این شرط بر history و lifecycle مقدم است |
 | M04 | UNSEEN | PIVOT_CANDIDATE_OBSERVED | CANDIDATE | کیفیت/ترتیب معتبر؛ L شاهد چپ کافی؛ مرکز CLOSED و معتبر؛ هندسه کاندید برقرار و هیچ شاهد راستِ بسته/معتبرِ ناقضی وجود ندارد؛ حتی اگر شواهد راست از قبل موجود باشند، این وضعیت آغازین ثبت می‌شود و پیشرفت بعدی با M10/M14 در appendهای جدا انجام می‌شود |
-| M05 | INSUFFICIENT_HISTORY | PIVOT_CANDIDATE_OBSERVED | CANDIDATE | L تاریخچه چپ تکمیل، داده معتبر و مرکز CLOSED/نهایی است؛ هنوز هیچ شاهد راست واجد شرایطی وجود ندارد |
+| M05 | INSUFFICIENT_HISTORY | PIVOT_CANDIDATE_OBSERVED | CANDIDATE | L تاریخچه چپ تکمیل، داده معتبر و مرکز CLOSED/نهایی است؛ هیچ کندل سمت راست هنوز مشاهده نشده است |
 | M06 | INSUFFICIENT_HISTORY | PIVOT_CONFIRMATION_PENDING | PENDING_CONFIRMATION | L تاریخچه چپ تکمیل، مرکز CLOSED/معتبر است؛ دست‌کم یک کندل سمت راست مشاهده شده اما R شاهد بسته/معتبر کامل نیست و تناقضی وجود ندارد |
 | M07 | INSUFFICIENT_HISTORY | PIVOT_EVALUATION_BLOCKED | BLOCKED_DATA | داده تازه quality نامعتبر یا Gap داخلی دارد |
 | M08 | INSUFFICIENT_HISTORY | PIVOT_WAITING_FOR_CENTER_CLOSE | WAITING_FOR_CENTER_CLOSE | تاریخچه چپ کافی شده اما مرکز صریحاً OPEN است |
@@ -344,24 +345,24 @@ event_id = idempotency_key
 | M15 | PENDING_CONFIRMATION | PIVOT_REJECTED | NO_PIVOT | شاهد بسته/معتبر شرط هندسی را نقض می‌کند |
 | M16 | PENDING_CONFIRMATION | PIVOT_EVALUATION_BLOCKED | BLOCKED_DATA | Gap/quality/ترتیب مانع نتیجه قطعی است |
 | M17 | PENDING_CONFIRMATION | PIVOT_HISTORY_INSUFFICIENT | INSUFFICIENT_HISTORY | اصلاح/حذف تاریخی تاریخچه چپ را ناکافی کرده است |
-| M18 | WAITING_FOR_CENTER_CLOSE | PIVOT_CANDIDATE_OBSERVED | CANDIDATE | مرکز CLOSED و نهایی/معتبر؛ شاهد راست واجد شرایط نیست |
+| M18 | WAITING_FOR_CENTER_CLOSE | PIVOT_CANDIDATE_OBSERVED | CANDIDATE | مرکز CLOSED و نهایی/معتبر؛ هیچ کندل سمت راست هنوز مشاهده نشده است |
 | M19 | WAITING_FOR_CENTER_CLOSE | PIVOT_CONFIRMATION_PENDING | PENDING_CONFIRMATION | مرکز CLOSED/معتبر و شاهد راست ناقص ولی بدون تناقض است |
 | M20 | WAITING_FOR_CENTER_CLOSE | PIVOT_EVALUATION_BLOCKED | BLOCKED_DATA | پس از بسته‌شدن، quality یا Gap نامعتبر است |
 | M21 | WAITING_FOR_CENTER_CLOSE | PIVOT_HISTORY_INSUFFICIENT | INSUFFICIENT_HISTORY | اصلاح/حذف تاریخی پس از ورود به WAITING، L شاهد چپ را در مرز تاریخچه ناکافی کرده؛ quality معتبر و Gap داخلی وجود ندارد |
 | M22 | WAITING_FOR_CENTER_CLOSE | PIVOT_REJECTED | NO_PIVOT | پس از بسته‌شدن و اعتبارسنجی، هندسه شرط را نقض می‌کند |
 | M23 | BLOCKED_DATA | PIVOT_WAITING_FOR_CENTER_CLOSE | WAITING_FOR_CENTER_CLOSE | علت Block رفع شده، L تاریخچه کافی است، quality موقت معتبر و lifecycle مرکز صریحاً OPEN است |
 | M24 | BLOCKED_DATA | PIVOT_HISTORY_INSUFFICIENT | INSUFFICIENT_HISTORY | علت Block رفع شده؛ فقط تاریخچه چپ ناکافی است |
-| M25 | BLOCKED_DATA | PIVOT_CANDIDATE_OBSERVED | CANDIDATE | علت Block رفع، L کافی، مرکز CLOSED/معتبر و داده معتبر است؛ هیچ کندل راست واجد شرایطی هنوز مشاهده نشده |
+| M25 | BLOCKED_DATA | PIVOT_CANDIDATE_OBSERVED | CANDIDATE | علت Block رفع، L کافی، مرکز CLOSED/معتبر و داده معتبر است؛ هیچ کندل سمت راست هنوز مشاهده نشده است |
 | M26 | BLOCKED_DATA | PIVOT_CONFIRMATION_PENDING | PENDING_CONFIRMATION | علت Block رفع، L کافی و مرکز CLOSED/معتبر است؛ دست‌کم یک کندل راست مشاهده شده اما R شاهد معتبر کامل نیست و تناقضی وجود ندارد |
 | M27 | BLOCKED_DATA | PIVOT_REJECTED | NO_PIVOT | علت Block رفع، L کافی و مرکز CLOSED/معتبر است؛ یک شاهد بسته/معتبر شرط هندسی را نقض می‌کند |
 | M28 | CONFIRMED | PIVOT_INVALIDATED | INVALIDATED | تغییر مؤثر، confirmation نسل جاری را باطل می‌کند |
-| M29 | INVALIDATED | PIVOT_GENERATION_REOPENED | CANDIDATE | نسل قبلی پایان یافته؛ fingerprint مؤثر جدید، L کافی، مرکز CLOSED/معتبر و داده معتبر است؛ هیچ شاهد راست واجد شرایطی وجود ندارد |
+| M29 | INVALIDATED | PIVOT_GENERATION_REOPENED | CANDIDATE | نسل قبلی پایان یافته؛ fingerprint مؤثر جدید، L کافی، مرکز CLOSED/معتبر و داده معتبر است؛ هیچ کندل سمت راست هنوز مشاهده نشده است |
 | M30 | INVALIDATED | PIVOT_GENERATION_REOPENED | PENDING_CONFIRMATION | fingerprint مؤثر جدید، L کافی، مرکز CLOSED/معتبر و داده معتبر است؛ دست‌کم یک کندل راست مشاهده شده اما R شاهد معتبر کامل نیست و تناقضی وجود ندارد |
 | M31 | INVALIDATED | PIVOT_GENERATION_REOPENED | BLOCKED_DATA | نسل جدید ایجاد می‌شود اما quality/Gap/ترتیب مانع است |
 | M32 | INVALIDATED | PIVOT_GENERATION_REOPENED | INSUFFICIENT_HISTORY | نسل جدید ایجاد می‌شود اما L تاریخچه چپ کافی نیست |
 | M33 | INVALIDATED | PIVOT_GENERATION_REOPENED | WAITING_FOR_CENTER_CLOSE | نسل جدید ایجاد می‌شود؛ مرکز صریحاً OPEN است |
-| M34 | INVALIDATED | PIVOT_RECONFIRMED | CONFIRMED | نسل جدید از ابتدا R شاهد کامل و معتبر دارد |
-| M35 | NO_PIVOT | PIVOT_GENERATION_REOPENED | CANDIDATE | داده مؤثر پس از نسل ردشده تغییر کرده؛ L کافی، مرکز CLOSED/معتبر و داده معتبر است و هیچ شاهد راست واجد شرایطی وجود ندارد |
+| M34 | INVALIDATED | PIVOT_RECONFIRMED | CONFIRMED | نسل جدید از ابتدا R شاهد راست متوالی، بسته و معتبر بدون نقض دارد؛ parent_generation_id و invalidates_generation_id هر دو به generation باطل‌شده قبلی اشاره می‌کنند |
+| M35 | NO_PIVOT | PIVOT_GENERATION_REOPENED | CANDIDATE | داده مؤثر پس از نسل ردشده تغییر کرده؛ L کافی، مرکز CLOSED/معتبر و داده معتبر است و هیچ کندل سمت راست هنوز مشاهده نشده است |
 | M36 | NO_PIVOT | PIVOT_GENERATION_REOPENED | PENDING_CONFIRMATION | تغییر مؤثر، L کافی، مرکز CLOSED/معتبر و داده معتبر؛ دست‌کم یک کندل راست مشاهده شده اما R شاهد معتبر کامل نیست و تناقضی وجود ندارد |
 | M37 | NO_PIVOT | PIVOT_GENERATION_REOPENED | BLOCKED_DATA | تغییر مؤثر رخ داده ولی quality/Gap مانع است |
 | M38 | NO_PIVOT | PIVOT_GENERATION_REOPENED | INSUFFICIENT_HISTORY | تغییر مؤثر رخ داده ولی تاریخچه چپ کافی نیست |
