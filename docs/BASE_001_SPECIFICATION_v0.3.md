@@ -82,8 +82,8 @@ High و Low هر کندل مستقل بررسی می‌شوند. یک کندل �
 
 وضعیت محاسباتی یک پنجره باید دست‌کم میان این حالت‌ها تمایز بگذارد:
 
-- `CANDIDATE`: داده کافی برای محاسبه هندسی وجود دارد و کندل می‌تواند کاندید باشد، اما سمت راست هنوز تکمیل نشده است.
-- `PENDING_CONFIRMATION`: کاندید هندسی وجود دارد، ولی همه R کندل سمت راست هنوز طبق قرارداد مصوب بسته/قابل‌استفاده شناخته نشده‌اند.
+- `CANDIDATE`: مرحله آغازین stream ارزیابی پس از اعتبارسنجی مرکز و L شاهد چپ و برقرار بودن هندسه سمت چپ است؛ هنوز هیچ شاهد راست در stream این Pivot پردازش نشده است. وجود شاهد راست در snapshot منبع با این وضعیت تناقض ندارد؛ تعریف دقیق در بخش 4.1 است.
+- `PENDING_CONFIRMATION`: دست‌کم یک شاهد راست در stream ارزیابی پردازش شده، اما R شاهد متوالیِ بسته و معتبر هنوز تکمیل نشده‌اند؛ جزئیات تمایز با CANDIDATE در بخش 4.1 آمده است.
 - `CONFIRMED`: شرط هندسی برقرار است و همه شواهد لازم معتبر و واجد شرایط‌اند.
 - `NO_PIVOT`: پنجره کامل و معتبر بررسی شده، اما شرط هندسی برقرار نیست.
 - `WAITING_FOR_CENTER_CLOSE`: منبع lifecycle کندل مبدأ را صریحاً `OPEN` اعلام کرده و کیفیت داده موقت قابل‌اعتماد است؛ تا بسته‌شدن کندل ارزیابی هندسی قطعی انجام نمی‌شود. این وضعیت به‌خودی‌خود داده خراب نیست.
@@ -513,11 +513,12 @@ quality نامعتبر یا Gap هرگز با برچسب کمبود history یا
 - **T170 — Unicode NFC value:** مقدار ورودی با توالی decomposed برابر cafe\u0301 و مقدار composed برابر café باید به canonical value یکسان و bytes/hash یکسان برسند؛ raw source برای audit جداگانه حفظ شود.
 - **T171 — Unicode key collision:** object دارای دو کلید متمایز در ورودی خام، é و e\u0301، پس از NFC به یک کلید می‌رسد؛ کل object پیش از serialization/hash رد شود و هیچ قاعده last-write-wins مجاز نیست.
 - **T172 — Decimal negative zero/equivalence:** ورودی‌های Decimal متنی -0، -0.000 و 0.000 باید به رشته canonical "0" برسند؛ binary float در هیچ مرحله پذیرفته نشود.
-- **T173 — signed int64 boundaries:** مقادیر -9223372036854775808 و 9223372036854775807 به‌صورت JSON integer مجاز و byte-exact باشند؛ یک واحد خارج از هر مرز باید طبق schema به رشته decimal تبدیل شود یا رد شود، نه اینکه به JSON number گرد شود.
+- **T173 — signed int64 boundaries:** مقادیر -9223372036854775808 و 9223372036854775807 به‌صورت JSON integer مجاز و byte-exact باشند؛ مقادیر -9223372036854775809 و 9223372036854775808 باید طبق schema به رشته decimal canonical تبدیل شوند و هرگز به JSON number تبدیل/گرد نشوند.
 - **T174 — timestamp normalization fixture:** دو timestamp هم‌ارز 2026-11-28T15:34:56.123456+03:00 و 2026-11-28T12:34:56.123456Z در fixture پروفایل microsecond به یک نمایش UTC یکسان برسند. این fixture فقط رفتار تبدیل timezone و precision مشخص همین نمونه را می‌آزماید و به‌تنهایی precision نهایی داده بازار را که به DATA-001 وابسته است تصویب نمی‌کند.
 - **T175 — control-character escaping:** رشته شامل U+0000، newline، tab، quote و backslash باید دقیقاً مطابق escapeهای کوتاه/استاندارد سند serialize شود؛ سایر Unicodeهای مجاز UTF-8 مستقیم بمانند.
 - **T176 — deterministic set ordering:** set ورودی ["z","a"] باید به آرایه canonical ["a","z"] تبدیل شود؛ ترتیب iteration ورودی نباید اثر بگذارد.
 - **T177 — duplicate set member rejection:** set دارای عضو canonical تکراری، از جمله دو رشته که پس از NFC یکسان می‌شوند، باید پیش از hash رد شود؛ حذف خاموش duplicate مجاز نیست.
+- **T178 — off-grid Tick guard:** قیمت Decimal خام 110.04 با Tick Size برابر 0.10 باید بدون گردکردن به 110.0 از مسیر مقایسه هندسی/تولید Pivot کنار گذاشته شود؛ raw value حفظ و علت رد/Block ثبت شود. این آزمون مکمل T35 است و canonical serialization را با پذیرش قیمت اشتباه نمی‌گیرد.
 - **T159 — audit-only:** `PIVOT_REEVALUATION_COMPLETED`، stream_sequence را افزایش دهد اما state_version را ثابت نگه دارد؛ رویداد بعدی به event_id آن متصل شود.
 - **T160 — canonicalization:** object با ترتیب کلید متفاوت، Decimalهای معادل و timestampهای UTC معادل باید canonical bytes و SHA-256 یکسان بسازند؛ raw values حفظ شوند.
 - **T161 — null/absence و collection:** فیلد غایب با null متفاوت باشد؛ آرایه مرتب و set بدون ترتیب مطابق schema canonical شوند؛ payload معنایی متفاوت Hash متفاوت بسازد.
@@ -855,10 +856,15 @@ T146 باید canonical JSON، canonical bytes/Hex و SHA-256 را مستقل as
 - Expected bytes hex: 7b2263616e6f6e6963616c697a6174696f6e5f736368656d61223a22424153453030312d434a2d31222c226d61785f696e743634223a393232333337323033363835343737353830372c226d696e5f696e743634223a2d393232333337323033363835343737353830387d
 - Expected SHA-256: 363156a1254b5fac2ade658525af29300d4310d8eaa5cf816cc52399bf00e2fa
 
-**V4 — integer outside signed int64 represented as schema-defined decimal string**
+**V4 — positive integer outside signed int64 as schema-defined decimal string**
 - Expected JSON: {"canonicalization_schema":"BASE001-CJ-1","outside_int64":"9223372036854775808"}
 - Expected bytes hex: 7b2263616e6f6e6963616c697a6174696f6e5f736368656d61223a22424153453030312d434a2d31222c226f7574736964655f696e743634223a2239323233333732303336383534373735383038227d
 - Expected SHA-256: 363098f34f7eaa9e8f1a777a362d4a7ab86e5fcb2a1a36741e961e864eca5358
+
+**V8 — negative integer outside signed int64 as schema-defined decimal string**
+- Expected JSON: {"canonicalization_schema":"BASE001-CJ-1","outside_int64":"-9223372036854775809"}
+- Expected bytes hex: 7b2263616e6f6e6963616c697a6174696f6e5f736368656d61223a22424153453030312d434a2d31222c226f7574736964655f696e743634223a222d39323233333732303336383534373735383039227d
+- Expected SHA-256: 3e07553836a82c5c347d90fbb4c7c79f7d1f810fd63ee09e4205ae0ac60cda25
 
 **V5 — UTC timestamp, microsecond fixture profile**
 - ورودی‌های هم‌ارز: 2026-11-28T15:34:56.123456+03:00 و 2026-11-28T12:34:56.123456Z
@@ -878,7 +884,7 @@ T146 باید canonical JSON، canonical bytes/Hex و SHA-256 را مستقل as
 - Expected bytes hex: 7b2263616e6f6e6963616c697a6174696f6e5f736368656d61223a22424153453030312d434a2d31222c226d656d62657273223a5b2261222c227a225d7d
 - Expected SHA-256: 28b305e498390cce455db6c20e21e24b585e5e447f89f53139fbeacb2007733d
 
-برای V1 تا V7، آزمون باید هر سه مورد JSON/bytes/hash را دقیقاً با expected بالا مقایسه کند. V1 باید از ورودی decomposed به خروجی composed برسد؛ V2 باید هر سه ورودی را به یک بردار برساند؛ V3/V4 مرز integer و نوع رشته را رعایت کنند؛ V5 فقط معادل‌بودن timezoneها را در پروفایل microsecond ثابت کند؛ V6 escapeها را byte-for-byte بسنجد؛ V7 مستقل از ترتیب iteration ورودی مرتب شود. این بردارها تصمیمی درباره precision نهایی timestampهای بازار یا سیاست Tick ایجاد نمی‌کنند.
+برای V1 تا V8، آزمون باید هر سه مورد JSON/bytes/hash را دقیقاً با expected بالا مقایسه کند. V1 باید از ورودی decomposed به خروجی composed برسد؛ V2 باید هر سه ورودی را به یک بردار برساند؛ V3/V4 مرز integer و نوع رشته را رعایت کنند؛ V5 فقط معادل‌بودن timezoneها را در پروفایل microsecond ثابت کند؛ V6 escapeها را byte-for-byte بسنجد؛ V7 مستقل از ترتیب iteration ورودی مرتب شود. این بردارها تصمیمی درباره precision نهایی timestampهای بازار یا سیاست Tick ایجاد نمی‌کنند.
 
 **بردارهای رد بدون digest:**
 - **R1 — NFC key collision:** object با کلیدهای خام é و e\u0301 پس از NFC دارای کلید تکراری است؛ ورودی باید پیش از canonical JSON و hash رد شود.
