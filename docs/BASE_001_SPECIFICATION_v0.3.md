@@ -942,7 +942,7 @@ T146 باید canonical JSON، canonical bytes/Hex و SHA-256 را مستقل as
 | D25 | قرارداد generation، پایان/بازگشایی و پیوند invalidation/reconfirmation | پیشنهاد در بخش 6.2.2 و ماتریس؛ OPEN |
 | D26 | تکمیل ماتریس انتقال و آزمون مثبت/منفی تمام ردیف‌ها | پیشنهاد در بخش 6.5 و آزمون‌ها؛ OPEN |
 | D27 | قرارداد همسایگی/GAP در effective_window_fingerprint و هم‌راستایی با HIST-002 | وابسته به HIST-002؛ OPEN |
-| D28 | بازیابی crash میان append/projection و golden serialization fixture | پیشنهاد در آزمون‌ها؛ OPEN |
+| D28 | بازیابی crash میان append/projection و golden serialization fixtures | پیشنهاد در آزمون‌ها؛ OPEN |
 
 ### وابستگی‌ها
 
@@ -966,7 +966,7 @@ BASE-001 فقط زمانی برای تصویب نهایی آماده است که
 - مسیرهای خروج از INSUFFICIENT_HISTORY و WAITING_FOR_CENTER_CLOSE، بازیابی INVALIDATED، انتقال‌های ممنوع و آزمون مثبت/منفی متناظر هر ردیف تصویب شوند؛
 - generation lifecycle، generation_id، زمان ایجاد/پایان، رفتار اصلاح‌های تاریخی متوالی و پیوند PIVOT_REJECTED/PIVOT_INVALIDATED/PIVOT_RECONFIRMED تصویب و آزمون شوند؛
 - effective_window_fingerprint با HIST-002 برای neighbor slots، adjacency و Gap هماهنگ شود؛
-- crash recovery میان append/projection و golden canonical JSON/bytes/Hex/SHA-256 با fixture مستقل آزمون شوند؛
+- crash recovery میان append/projection و مجموعه golden canonical JSON/bytes/Hex/SHA-256 با fixtureهای مستقل آزمون شوند؛
 - قرارداد byte-level serialization و semantics دقیق `stream_sequence`/`state_version` تصویب شود;
 - نمایش عددی مقایسه High/Low با DATA-001 و SYM-001 هماهنگ و بدون نرمال‌سازی خاموش تصویب شود؛
 - رفتار plateau، هم‌زمانی High/Low و داده ناکافی بدون ابهام باشد؛
