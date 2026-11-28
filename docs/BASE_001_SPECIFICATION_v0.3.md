@@ -508,7 +508,16 @@ quality نامعتبر یا Gap هرگز با برچسب کمبود history یا
 
 **آزمون‌های تکمیلی:**
 - **T158 — نمونه‌های ماتریس انتقال:** `PENDING_CONFIRMATION → PIVOT_INVALIDATED` و `CANDIDATE → PIVOT_CONFIRMED` رد شوند؛ این دو نمونه به‌تنهایی جایگزین آزمون جامع guard نیستند.
-- **T169 — exhaustive transition guard:** دامنه محدود و نسخه‌دارِ تمام stateهای مبدأ، event_typeهای تعریف‌شده و stateهای مقصد از همین سند ساخته شود. برای هر سه‌تایی `(from_state, event_type, to_state)`، پذیرش فقط وقتی مجاز است که دقیقاً یک ردیف متناظر M01–M45 وجود داشته باشد و تمام guardهای همان ردیف برقرار باشند. تمام سه‌تایی‌های خارج از ماتریس، سه‌تایی‌های دارای بیش از یک ردیف متناظر، event/state ناشناخته و هر ترکیب با generation/fingerprint ناسازگار باید رد شوند. آزمون باید کل حاصل‌ضرب دکارتی دامنه‌ها را enumerate کند، نه چند نمونه دستی؛ برای هر مورد ردشده assert شود Event Log، stream_head، stream_sequence، state_version، generation association و projection بدون تغییر بمانند. آزمون مثبت باید تمام 45 ردیف ماتریس را دقیقاً یک‌بار به‌عنوان allowlist پوشش دهد.
+- **T169 — exhaustive transition guard:** دامنه نسخه‌دارِ تمام stateها و event_typeهای تعریف‌شده در M01–M45 ساخته و کل حاصل‌ضرب دکارتی آن‌ها enumerate شود. برای انتقال‌های معمولی، فقط سه‌تایی `(from_state, event_type, to_state)` که دقیقاً با یک ردیف ماتریس منطبق است و تمام guardهای آن برقرارند مجاز است. دو ردیف ویژه باید با semantics مستقل مدل شوند: (الف) M39 با `to_state=SUCCESSOR_PIVOT` فقط وقتی مجاز است که successor دارای `pivot_id` مستقل و رابطه supersedes صریح باشد؛ وضعیت successor یک stream جداست و وضعیت Pivot مبدأ به SUPERSEDED می‌رود. (ب) M40 با `to_state=SAME_STATE` فقط یک رویداد audit-only می‌پذیرد، `stream_sequence` را یک واحد افزایش می‌دهد و `state_version` و `current_state` را ثابت نگه می‌دارد. همه ترکیب‌های ناموجود، مبهم/چندتطبیقی، state/event ناشناخته و guardهای generation/fingerprint ناسازگار باید رد شوند. برای هر رد، Event Log، stream_head، stream_sequence، state_version، generation association و projection بدون تغییر بمانند. آزمون مثبت باید تمام ردیف‌های M01–M45 را پوشش دهد؛ M39 برای تک‌تک وضعیت‌های مبدأ مجاز و M40 برای UNSEEN و تمام وضعیت‌های فهرست‌شده در ماتریس جداگانه اجرا شوند.
+
+- **T170 — Unicode NFC value:** مقدار ورودی با توالی decomposed برابر cafe\\u0301 و مقدار composed برابر café باید به canonical value یکسان و bytes/hash یکسان برسند؛ raw source برای audit جداگانه حفظ شود.
+- **T171 — Unicode key collision:** object دارای دو کلید متمایز در ورودی خام، é و e\\u0301، پس از NFC به یک کلید می‌رسد؛ کل object پیش از serialization/hash رد شود و هیچ قاعده last-write-wins مجاز نیست.
+- **T172 — Decimal negative zero/equivalence:** ورودی‌های Decimal متنی -0، -0.000 و 0.000 باید به رشته canonical "0" برسند؛ binary float در هیچ مرحله پذیرفته نشود.
+- **T173 — signed int64 boundaries:** مقادیر -9223372036854775808 و 9223372036854775807 به‌صورت JSON integer مجاز و byte-exact باشند؛ یک واحد خارج از هر مرز باید طبق schema به رشته decimal تبدیل شود یا رد شود، نه اینکه به JSON number گرد شود.
+- **T174 — timestamp normalization fixture:** دو timestamp هم‌ارز 2026-11-28T15:34:56.123456+03:00 و 2026-11-28T12:34:56.123456Z در fixture پروفایل microsecond به یک نمایش UTC یکسان برسند. این fixture فقط رفتار تبدیل timezone و precision مشخص همین نمونه را می‌آزماید و به‌تنهایی precision نهایی داده بازار را که به DATA-001 وابسته است تصویب نمی‌کند.
+- **T175 — control-character escaping:** رشته شامل U+0000، newline، tab، quote و backslash باید دقیقاً مطابق escapeهای کوتاه/استاندارد سند serialize شود؛ سایر Unicodeهای مجاز UTF-8 مستقیم بمانند.
+- **T176 — deterministic set ordering:** set ورودی ["z","a"] باید به آرایه canonical ["a","z"] تبدیل شود؛ ترتیب iteration ورودی نباید اثر بگذارد.
+- **T177 — duplicate set member rejection:** set دارای عضو canonical تکراری، از جمله دو رشته که پس از NFC یکسان می‌شوند، باید پیش از hash رد شود؛ حذف خاموش duplicate مجاز نیست.
 - **T159 — audit-only:** `PIVOT_REEVALUATION_COMPLETED`، stream_sequence را افزایش دهد اما state_version را ثابت نگه دارد؛ رویداد بعدی به event_id آن متصل شود.
 - **T160 — canonicalization:** object با ترتیب کلید متفاوت، Decimalهای معادل و timestampهای UTC معادل باید canonical bytes و SHA-256 یکسان بسازند؛ raw values حفظ شوند.
 - **T161 — null/absence و collection:** فیلد غایب با null متفاوت باشد؛ آرایه مرتب و set بدون ترتیب مطابق schema canonical شوند؛ payload معنایی متفاوت Hash متفاوت بسازد.
@@ -824,6 +833,57 @@ Expected SHA-256 of (prefix bytes || canonical JSON bytes):
 T146 باید canonical JSON، canonical bytes/Hex و SHA-256 را مستقل assert کند. جابه‌جایی ترتیب کلیدهای ورودی باید همین expectedها را بسازد؛ تغییر null به absence باید JSON/bytes/hash را تغییر دهد.
 
 - **T147 — golden fixture negative control:** تغییر یک byte، حذف null، تغییر Decimal یا prefix باید expected JSON/bytes یا digest را تغییر دهد؛ مقایسه صرف دو Hash تولیدشده توسط خود implementation کافی نیست.
+
+### بردارهای تکمیلی Canonicalization (Expected مستقل)
+
+تمام SHAهای این بخش با prefix باینری مشترک UTF-8 برابر BASE001:GOLDEN_FIXTURE:v1 به‌علاوه یک NUL محاسبه شده‌اند. JSONها بدون whitespace و با UTF-8 هستند. این بردارها expected مستقل‌اند؛ implementation نباید expected را در زمان آزمون از همان serializer مورد آزمون تولید کند.
+
+**V1 — Unicode NFC value**
+- ورودی label: cafe\\u0301 (decomposed)
+- Expected JSON: {"canonicalization_schema":"BASE001-CJ-1","label":"café"}
+- Expected bytes hex: 7b2263616e6f6e6963616c697a6174696f6e5f736368656d61223a22424153453030312d434a2d31222c226c6162656c223a22636166c3a9227d
+- Expected SHA-256: 3bd284a2722f5a0e129a2e1d86ddeb01f0d02ca5345dac21c7b214fcc0bf4263
+
+**V2 — Decimal negative zero**
+- ورودی‌های هم‌ارز: -0، -0.000 و 0.000
+- Expected JSON: {"canonicalization_schema":"BASE001-CJ-1","decimal_price":"0"}
+- Expected bytes hex: 7b2263616e6f6e6963616c697a6174696f6e5f736368656d61223a22424153453030312d434a2d31222c22646563696d616c5f7072696365223a2230227d
+- Expected SHA-256: 7a2c3dea802d58bbacfd621db90b88411d98202c5b50efa6f35923804c1f56bb
+
+**V3 — signed int64 boundaries**
+- Expected JSON: {"canonicalization_schema":"BASE001-CJ-1","max_int64":9223372036854775807,"min_int64":-9223372036854775808}
+- Expected bytes hex: 7b2263616e6f6e6963616c697a6174696f6e5f736368656d61223a22424153453030312d434a2d31222c226d61785f696e743634223a393232333337323033363835343737353830372c226d696e5f696e743634223a2d393232333337323033363835343737353830387d
+- Expected SHA-256: 363156a1254b5fac2ade658525af29300d4310d8eaa5cf816cc52399bf00e2fa
+
+**V4 — integer outside signed int64 represented as schema-defined decimal string**
+- Expected JSON: {"canonicalization_schema":"BASE001-CJ-1","outside_int64":"9223372036854775808"}
+- Expected bytes hex: 7b2263616e6f6e6963616c697a6174696f6e5f736368656d61223a22424153453030312d434a2d31222c226f7574736964655f696e743634223a2239323233333732303336383534373735383038227d
+- Expected SHA-256: 363098f34f7eaa9e8f1a777a362d4a7ab86e5fcb2a1a36741e961e864eca5358
+
+**V5 — UTC timestamp, microsecond fixture profile**
+- ورودی‌های هم‌ارز: 2026-11-28T15:34:56.123456+03:00 و 2026-11-28T12:34:56.123456Z
+- Expected JSON: {"canonicalization_schema":"BASE001-CJ-1","timestamp":"2026-11-28T12:34:56.123456Z"}
+- Expected bytes hex: 7b2263616e6f6e6963616c697a6174696f6e5f736368656d61223a22424153453030312d434a2d31222c2274696d657374616d70223a22323032362d31312d32385431323a33343a35362e3132333435365a227d
+- Expected SHA-256: efa742f9752e4d0c4be3df8de75b4f6bad54928461073785aca082889476375c
+
+**V6 — control-character escaping**
+- مقدار متن شامل NUL، newline، tab، quote و backslash است.
+- Expected JSON: {"canonicalization_schema":"BASE001-CJ-1","text":"A\u0000\n\t\"\\Z"}
+- Expected bytes hex: 7b2263616e6f6e6963616c697a6174696f6e5f736368656d61223a22424153453030312d434a2d31222c2274657874223a22415c75303030305c6e5c745c225c5c5a227d
+- Expected SHA-256: 096353820dd68eaea9e04f27b3c1f77f72577545e3b99d26dd8b3ef82bd6b1a2
+
+**V7 — deterministic set ordering**
+- ورودی set: ["z","a"]
+- Expected JSON: {"canonicalization_schema":"BASE001-CJ-1","members":["a","z"]}
+- Expected bytes hex: 7b2263616e6f6e6963616c697a6174696f6e5f736368656d61223a22424153453030312d434a2d31222c226d656d62657273223a5b2261222c227a225d7d
+- Expected SHA-256: 28b305e498390cce455db6c20e21e24b585e5e447f89f53139fbeacb2007733d
+
+برای V1 تا V7، آزمون باید هر سه مورد JSON/bytes/hash را دقیقاً با expected بالا مقایسه کند. V1 باید از ورودی decomposed به خروجی composed برسد؛ V2 باید هر سه ورودی را به یک بردار برساند؛ V3/V4 مرز integer و نوع رشته را رعایت کنند؛ V5 فقط معادل‌بودن timezoneها را در پروفایل microsecond ثابت کند؛ V6 escapeها را byte-for-byte بسنجد؛ V7 مستقل از ترتیب iteration ورودی مرتب شود. این بردارها تصمیمی درباره precision نهایی timestampهای بازار یا سیاست Tick ایجاد نمی‌کنند.
+
+**بردارهای رد بدون digest:**
+- **R1 — NFC key collision:** object با کلیدهای خام é و e\\u0301 پس از NFC دارای کلید تکراری است؛ ورودی باید پیش از canonical JSON و hash رد شود.
+- **R2 — duplicate set member:** مجموعه‌ای که دو عضو آن پس از canonicalization یکسان‌اند باید پیش از hash رد شود؛ حذف عضو تکراری مجاز نیست.
+
 - **T148 — تکمیل generation بازشده:** پس از M30 و تکمیل R شاهد، PIVOT_RECONFIRMED از PENDING_CONFIRMATION به CONFIRMED در همان generation پذیرفته شود؛ generation_no افزایش اضافی نداشته باشد و invalidates_generation_id به نسل قبلی متصل بماند.
 - **T149 — رد Reconfirmed زودرس:** همان fixture T148 با R ناقص (تنها guard نقض‌شده) اجرا شود؛ parent_generation_id و invalidates_generation_id معتبر بمانند؛ هیچ event پذیرفته‌شده و هیچ تغییر sequence/version/projection رخ ندهد.
 - **T150 — UNSEEN مستقیم به NO_PIVOT:** دو fixture مثبت مستقل اجرا شود؛ در هر دو، مرکز CLOSED/نهایی/معتبر، L تاریخچه کافی، کیفیت/ترتیب معتبر و نبود Gap برقرار باشد. (A) فقط یک شاهد چپ بسته/معتبر نامساوی سمت چپ را نقض کند و تمام شاهدهای راست موجود نامساوی سمت راست را رعایت کنند؛ (B) فقط یک شاهد راست بسته/معتبر نامساوی اکید سمت راست را نقض کند و تمام شاهدهای چپ نامساوی سمت چپ را رعایت کنند. هر fixture باید PIVOT_REJECTED → NO_PIVOT را از UNSEEN بپذیرد و generation را در همان event ایجاد و خاتمه دهد. این قاعده برای Swing High و Swing Low با نامساوی‌های قرینه آزموده شود؛ در هر fixture فقط یک شاهد سمت چپ ناقض است و تمام شاهدهای چپ دیگر و همه شاهدهای راست نامساوی خود را رعایت می‌کنند، یا برعکس فقط یک شاهد سمت راست ناقض است و تمام شاهدهای دیگر compliant هستند.
