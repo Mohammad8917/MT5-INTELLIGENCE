@@ -387,7 +387,7 @@ event_id = idempotency_key
 
 **مثال رقابت علّی:**
 
-وضعیت Pivot=P در نسخه N برابر `PENDING_CONFIRMATION` است. Worker-A با داده‌ای که دو شاهد معتبر را می‌بیند، `PIVOT_CONFIRMED` با expected=N محاسبه می‌کند. هم‌زمان Worker-B اصلاح مؤثر High=111 را می‌بیند و `PIVOT_INVALIDATED`/نتیجه عدم اعتبار را با expected=N درخواست می‌کند. هر دو نمی‌توانند CAS موفق از N داشته باشند. اگر B اول برنده شود، A stale است و رد می‌شود؛ اگر A اول برنده شود، B باید نسخه N+1 را بخواند و فقط با اثبات تناقض در ورودی جاری به N+2 منتقل کند. در هیچ حالت رویداد Confirmed قدیمی نمی‌تواند پس از Invalidation به‌عنوان وضعیت جاری اعمال شود.
+وضعیت Pivot=P در نسخه N برابر `PENDING_CONFIRMATION` است. Worker-A با دو شاهد معتبر درخواست `PIVOT_CONFIRMED` می‌دهد. هم‌زمان Worker-B شاهد بسته و معتبری می‌بیند که شرط هندسی را نقض می‌کند؛ درخواست درست Worker-B در این وضعیت `PIVOT_REJECTED` و انتقال به `NO_PIVOT` است، نه `PIVOT_INVALIDATED`. هر دو درخواست با expected=N رقابت CAS دارند و حداکثر یکی پذیرفته می‌شود. اگر A اول برنده شود، B باید نسخه N+1 را بخواند و فقط اگر تناقض در ورودی جاری همچنان ثابت باشد، انتقال جداگانه `CONFIRMED → INVALIDATED` را ثبت کند. اگر B اول برنده شود، A stale است و رد می‌شود. در هیچ حالت Pivot تأییدنشده با رویداد invalidation باطل نمی‌شود.
 
 **آزمون مورد انتظار T30:** اجرای دوباره همان fixture و replay event log نباید تعداد `PIVOT_CONFIRMED` را افزایش دهد؛ کلید و payload canonical یکسان باشند و یک رویداد باقی بماند.
 
@@ -401,7 +401,7 @@ event_id = idempotency_key
 
 **آزمون مورد انتظار T46 — Revision مؤثر پنجره:** پس از T45، OHLC یا کیفیت یکی از کندل‌های مؤثر پنجره تغییر کند و fingerprint به W-B تبدیل شود. سیستم باید reevaluation را اجرا کند؛ اگر انتقال وضعیت جاری تغییر نمی‌کند، Confirmed تکراری نسازد. اگر ابتدا Invalidation و سپس reconfirmation واقعی رخ دهد، Confirmed جدید باید transition_id و previous_state_version جدید داشته باشد و replay آن duplicate نسازد.
 
-**آزمون مورد انتظار T47 — رقابت Confirmed/Invalidated:** دو worker با `expected_previous_state_version=N` برای یک Pivot، یکی Confirmed و دیگری Invalidated، هم‌زمان append کنند. حداکثر یکی CAS موفق دارد. worker بازنده باید conflict بگیرد و reevaluate کند؛ هیچ دو رویدادی با یک predecessor و sequence متناقض پذیرفته نشوند.
+**آزمون مورد انتظار T47 — رقابت Confirmation/Reject:** دو worker با `expected_previous_state_version=N` و وضعیت جاری `PENDING_CONFIRMATION` هم‌زمان درخواست Confirmed و `PIVOT_REJECTED` بدهند. حداکثر یکی CAS موفق دارد. اگر Reject برنده شود، Confirmed stale رد می‌شود؛ اگر Confirmed برنده شود، worker ردکننده باید نسخه جاری را بخواند و در صورت اثبات تناقض، فقط با رویداد `PIVOT_INVALIDATED` از وضعیت `CONFIRMED` اقدام کند. هیچ دو رویدادی با predecessor/sequence متناقض پذیرفته نشوند.
 
 **آزمون مورد انتظار T48 — رویداد قدیمی پس از رویداد جدید:** ابتدا Invalidation با نسخه N+1 پذیرفته شود؛ سپس retry/replay یک Confirmed قدیمی که expected=N دارد برسد. اگر همان event_id قبلاً در log است، no-op؛ در غیر این صورت stale-transition conflict و عدم تغییر projection. وضعیت جاری نباید به Confirmed قدیمی برگردد.
 
