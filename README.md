@@ -1,10 +1,8 @@
 # MT5-INTELLIGENCE
 
-![MT5-INTELLIGENCE architecture](docs/assets/architecture.svg)
-
-> این تصویر نمای کلی معماری است؛ جزئیات الزام‌آور و وضعیت تصمیم‌ها در اسناد پروژه تعریف می‌شوند.
-
 تحلیل‌گر هوشمند MetaTrader 5 برای دریافت داده بازار، تحلیل چندتایم‌فریمی، شناسایی ساختار و سطوح مهم، تولید وضعیت‌های WATCH / CONFIRMED / NO TRADE، رسم تحلیل روی چارت و ارسال اعلان به تلگرام.
+
+جهت تحلیل (BUY/SELL/NO TRADE)، چرخه‌ی سیگنال (CANDIDATE تا CONFIRMED) و هشدار آماده‌سازی (WATCH/PREPARING) سه مفهوم جدا هستند؛ تعریف دقیق در مشخصات و Register.
 
 ## اسناد اصلی
 
