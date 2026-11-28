@@ -316,8 +316,8 @@ event_id = idempotency_key
 - `event_type`؛
 - `pivot_id`؛
 - `algorithm_version` و `parameter_set_id`؛
-- fingerprint محتوایی ورودی مؤثر پنجره (OHLC و کلیدهای کندل‌های مبدأ، چپ و راست، وضعیت بسته/کیفیت و مشخصات قیمتی مؤثر)؛
-- `effective_window_fingerprint`: fingerprint deterministic از محتوای canonical وابستگی‌های محلی مؤثر و manifest همسایگی/Gap سازگار با HIST-002: کلید مرکز و هر یک از L/R slotهای موردنیاز؛ ترتیب slotها؛ برای هر slot یکی از bar-key مشاهده‌شده، missing-expected، unresolved یا non-trading/closed طبق semantics مصوب HIST-002؛ کلید predecessor/successor و رابطه adjacency بین slotهای متوالی؛ مرز/بازه Gap و status/reason آن؛ lifecycle و quality هر کندل؛ OHLC و مشخصات قیمتی مؤثر. فقط slotها و رابطه‌هایی وارد fingerprint می‌شوند که برای همین Pivot در L/R یا تشخیص پیوستگی لازم‌اند؛ کل تاریخچه یا revision سراسری وارد نمی‌شود. اگر HIST-002 هنوز missing expected bar را از non-trading interval تشخیص ندهد، پنجره BLOCKED_DATA می‌ماند و حالت unresolved ثبت می‌شود، نه اینکه تقویم یا فاصله مجاز حدس زده شود؛
+- `effective_window_fingerprint` بند بعدی تنها fingerprint محتوایی پنجره است؛ hash جداگانه و هم‌پوشان دیگری برای همان OHLC/کلیدهای کندل‌ها ساخته نمی‌شود؛
+- `effective_window_fingerprint`: fingerprint deterministic از محتوای canonical وابستگی‌های محلی مؤثر و manifest همسایگی/Gap سازگار با HIST-002: کلید مرکز و هر یک از L/R slotهای موردنیاز؛ ترتیب slotها؛ برای هر slot یکی از bar-key مشاهده‌شده، history-boundary (پوشش تاریخچه صریحاً در همین مرز آغاز می‌شود)، missing-expected، unresolved یا non-trading/closed طبق semantics مصوب HIST-002؛ history-boundary با missing-expected داخلی یکی نیست؛ کلید predecessor/successor و رابطه adjacency بین slotهای متوالی؛ مرز/بازه Gap و status/reason آن؛ lifecycle و quality هر کندل؛ OHLC و مشخصات قیمتی مؤثر. فقط slotها و رابطه‌هایی وارد fingerprint می‌شوند که برای همین Pivot در L/R یا تشخیص پیوستگی لازم‌اند؛ کل تاریخچه یا revision سراسری وارد نمی‌شود. اگر HIST-002 هنوز missing expected bar را از non-trading interval تشخیص ندهد، پنجره BLOCKED_DATA می‌ماند و حالت unresolved ثبت می‌شود، نه اینکه تقویم یا فاصله مجاز حدس زده شود؛
 - شناسه‌های revision سراسری یا محلی می‌توانند در envelope ممیزی/provenance نگهداری شوند، اما به‌خودی‌خود جزء `canonical_event_identity` نیستند. اگر metadata نسخه‌دار واقعاً بر معنای محاسبه اثر دارد (برای مثال نسخه مشخصات نماد یا قواعد quality)، خودِ مقدار/نسخه مؤثر آن باید در `effective_window_fingerprint` بیاید؛ نه شناسه revision تصادفی یا سراسری؛
 - **قواعد همسایگی و Gap:** برای HISTORICAL_INSERT/DELETION/CORRECTION، توالی canonical قدیم و جدید با bar-key و slotهای مورد انتظار تعریف‌شده در HIST-002 diff می‌شود. همه Pivotهایی که عضویت هر L/R neighbor slot، predecessor/successor، adjacency edge یا classification یک Gap آن‌ها تغییر کرده reevaluate می‌شوند. تغییر کندل خارج از این مجموعه، حتی با تغییر data_revision_id سراسری، fingerprint را عوض نمی‌کند. یک Gap با slotها، مرزها و status محلی یکسان در دو revision سراسری مختلف fingerprint یکسان دارد. Gap unresolved، Gap رفع‌شده و تعطیلی مجاز وضعیت‌های معنایی جدا هستند؛ تشخیص تقویم/تعطیلی و مهلت expected bar تا تصویب HIST-002 در BASE-001 عددگذاری یا فرض نمی‌شود.
 - `previous_state_version` و `previous_transition_id`/نسل انتقال، برای اتصال رویداد به وضعیت علّی قبلی و تمایز تأیید مجدد واقعی پس از invalidation؛
@@ -343,18 +343,18 @@ event_id = idempotency_key
 | M10 | CANDIDATE | PIVOT_CONFIRMATION_PENDING | PENDING_CONFIRMATION | شرط هندسی سمت چپ برقرار؛ دست‌کم یک کندل سمت راست مشاهده شده، R کامل نیست و هیچ شاهدی نامساوی متناظر را نقض نمی‌کند |
 | M11 | CANDIDATE | PIVOT_REJECTED | NO_PIVOT | دست‌کم یک شاهد چپ یا راستِ بسته/معتبر نامساوی هندسی متناظر را نقض می‌کند؛ داده و lifecycle معتبرند |
 | M12 | CANDIDATE | PIVOT_EVALUATION_BLOCKED | BLOCKED_DATA | یک Gap داخلی unresolved در slot موردنیاز پدید آمده؛ quality و ترتیب سایر داده‌ها معتبرند |
-| M13 | CANDIDATE | PIVOT_HISTORY_INSUFFICIENT | INSUFFICIENT_HISTORY | اصلاح/حذف تاریخی L شاهد چپ را از دسترس خارج کرده؛ Gap داخلی نیست |
+| M13 | CANDIDATE | PIVOT_HISTORY_INSUFFICIENT | INSUFFICIENT_HISTORY | تغییر معتبرِ source-coverage/history boundary باعث شده کمتر از L کندل چپ در ابتدای پوشش باقی بماند؛ هیچ slot موردانتظار داخلی مفقود نیست |
 | M14 | PENDING_CONFIRMATION | PIVOT_CONFIRMED | CONFIRMED | شرط هندسی تمام L شاهد چپ برقرار است و دقیقاً R شاهد راست متوالی، بسته، معتبر و بدون نقض کامل است |
 | M15 | PENDING_CONFIRMATION | PIVOT_REJECTED | NO_PIVOT | دست‌کم یک شاهد چپ یا راستِ بسته/معتبر نامساوی هندسی متناظر را نقض می‌کند؛ داده و lifecycle معتبرند |
 | M16 | PENDING_CONFIRMATION | PIVOT_EVALUATION_BLOCKED | BLOCKED_DATA | یک Gap داخلی unresolved در R slot موردنیاز آشکار شده؛ quality و ترتیب سایر داده‌ها معتبرند |
-| M17 | PENDING_CONFIRMATION | PIVOT_HISTORY_INSUFFICIENT | INSUFFICIENT_HISTORY | اصلاح/حذف تاریخی تاریخچه چپ را ناکافی کرده است |
+| M17 | PENDING_CONFIRMATION | PIVOT_HISTORY_INSUFFICIENT | INSUFFICIENT_HISTORY | تغییر معتبرِ source-coverage/history boundary باعث شده کمتر از L کندل چپ در ابتدای پوشش باقی بماند؛ هیچ slot موردانتظار داخلی مفقود نیست |
 | M18 | WAITING_FOR_CENTER_CLOSE | PIVOT_CANDIDATE_OBSERVED | CANDIDATE | مرکز CLOSED و نهایی/معتبر، L کافی و شرط هندسی سمت چپ برقرار است؛ هیچ کندل سمت راست هنوز مشاهده نشده است |
 | M19 | WAITING_FOR_CENTER_CLOSE | PIVOT_CONFIRMATION_PENDING | PENDING_CONFIRMATION | مرکز CLOSED/معتبر، L کافی و شرط هندسی سمت چپ برقرار است؛ دست‌کم یک کندل سمت راست مشاهده شده اما R شاهد بسته/معتبر کامل نیست و هیچ شاهدی نامساوی متناظر را نقض نمی‌کند |
 | M20 | WAITING_FOR_CENTER_CLOSE | PIVOT_EVALUATION_BLOCKED | BLOCKED_DATA | پس از بسته‌شدن مرکز، فقط quality نهایی OHLC نامعتبر است؛ Gap و ترتیب معتبرند |
-| M21 | WAITING_FOR_CENTER_CLOSE | PIVOT_HISTORY_INSUFFICIENT | INSUFFICIENT_HISTORY | اصلاح/حذف تاریخی پس از ورود به WAITING، L شاهد چپ را در مرز تاریخچه ناکافی کرده؛ quality معتبر و Gap داخلی وجود ندارد |
+| M21 | WAITING_FOR_CENTER_CLOSE | PIVOT_HISTORY_INSUFFICIENT | INSUFFICIENT_HISTORY | تغییر معتبرِ source-coverage/history boundary پس از ورود به WAITING، L کندل چپ را در ابتدای پوشش ناکافی کرده؛ quality معتبر و هیچ slot موردانتظار داخلی مفقود نیست |
 | M22 | WAITING_FOR_CENTER_CLOSE | PIVOT_REJECTED | NO_PIVOT | پس از بسته‌شدن و اعتبارسنجی، هندسه شرط را نقض می‌کند |
 | M23 | BLOCKED_DATA | PIVOT_WAITING_FOR_CENTER_CLOSE | WAITING_FOR_CENTER_CLOSE | علت Block رفع شده، L تاریخچه کافی است، quality موقت معتبر و lifecycle مرکز صریحاً OPEN است |
-| M24 | BLOCKED_DATA | PIVOT_HISTORY_INSUFFICIENT | INSUFFICIENT_HISTORY | علت Block رفع شده؛ فقط تاریخچه چپ ناکافی است |
+| M24 | BLOCKED_DATA | PIVOT_HISTORY_INSUFFICIENT | INSUFFICIENT_HISTORY | علت داده‌ای قبلی رفع شده و اکنون تنها مانع، history-boundary صریح با کمتر از L کندل چپ است؛ slot داخلی مفقود نیست |
 | M25 | BLOCKED_DATA | PIVOT_CANDIDATE_OBSERVED | CANDIDATE | علت Block رفع، L کافی و شرط هندسی سمت چپ برقرار، مرکز CLOSED/معتبر و داده معتبر است؛ هیچ کندل سمت راست هنوز مشاهده نشده است |
 | M26 | BLOCKED_DATA | PIVOT_CONFIRMATION_PENDING | PENDING_CONFIRMATION | علت Block رفع، L کافی و شرط هندسی سمت چپ برقرار، مرکز CLOSED/معتبر است؛ دست‌کم یک کندل راست مشاهده شده اما R شاهد معتبر کامل نیست و هیچ شاهدی نامساوی متناظر را نقض نمی‌کند |
 | M27 | BLOCKED_DATA | PIVOT_REJECTED | NO_PIVOT | علت Block رفع، L کافی و مرکز CLOSED/معتبر است؛ یک شاهد بسته/معتبر شرط هندسی را نقض می‌کند |
@@ -362,13 +362,13 @@ event_id = idempotency_key
 | M29 | INVALIDATED | PIVOT_GENERATION_REOPENED | CANDIDATE | نسل قبلی پایان یافته؛ fingerprint مؤثر جدید، L کافی و شرط هندسی سمت چپ برقرار، مرکز CLOSED/معتبر و داده معتبر است؛ هیچ کندل سمت راست هنوز مشاهده نشده است |
 | M30 | INVALIDATED | PIVOT_GENERATION_REOPENED | PENDING_CONFIRMATION | fingerprint مؤثر جدید، L کافی و شرط هندسی سمت چپ برقرار، مرکز CLOSED/معتبر و داده معتبر است؛ دست‌کم یک کندل راست مشاهده شده اما R شاهد معتبر کامل نیست و هیچ شاهدی نامساوی متناظر را نقض نمی‌کند |
 | M31 | INVALIDATED | PIVOT_GENERATION_REOPENED | BLOCKED_DATA | fingerprint مؤثر جدید است اما quality یک کندل موردنیاز نامعتبر است؛ Gap و ترتیب سایر داده‌ها معتبرند |
-| M32 | INVALIDATED | PIVOT_GENERATION_REOPENED | INSUFFICIENT_HISTORY | نسل جدید ایجاد می‌شود اما L تاریخچه چپ کافی نیست |
+| M32 | INVALIDATED | PIVOT_GENERATION_REOPENED | INSUFFICIENT_HISTORY | نسل جدید با source-coverage/history boundary صریح کمتر از L کندل چپ دارد؛ هیچ slot موردانتظار داخلی مفقود نیست |
 | M33 | INVALIDATED | PIVOT_GENERATION_REOPENED | WAITING_FOR_CENTER_CLOSE | نسل جدید ایجاد می‌شود؛ مرکز صریحاً OPEN است |
 | M34 | INVALIDATED | PIVOT_RECONFIRMED | CONFIRMED | نسل جدید از ابتدا شرط هندسی L سمت چپ و R شاهد راست متوالی، بسته و معتبر بدون نقض را دارد؛ parent_generation_id و invalidates_generation_id هر دو به generation باطل‌شده قبلی اشاره می‌کنند |
 | M35 | NO_PIVOT | PIVOT_GENERATION_REOPENED | CANDIDATE | داده مؤثر پس از نسل ردشده تغییر کرده؛ L کافی و شرط هندسی سمت چپ برقرار، مرکز CLOSED/معتبر و داده معتبر است و هیچ کندل سمت راست هنوز مشاهده نشده است |
 | M36 | NO_PIVOT | PIVOT_GENERATION_REOPENED | PENDING_CONFIRMATION | تغییر مؤثر، L کافی و شرط هندسی سمت چپ برقرار، مرکز CLOSED/معتبر و داده معتبر؛ دست‌کم یک کندل راست مشاهده شده اما R شاهد معتبر کامل نیست و هیچ شاهدی نامساوی متناظر را نقض نمی‌کند |
 | M37 | NO_PIVOT | PIVOT_GENERATION_REOPENED | BLOCKED_DATA | تغییر مؤثر رخ داده و یک Gap داخلی unresolved در slot موردنیاز وجود دارد؛ quality و ترتیب سایر داده‌ها معتبرند |
-| M38 | NO_PIVOT | PIVOT_GENERATION_REOPENED | INSUFFICIENT_HISTORY | تغییر مؤثر رخ داده ولی تاریخچه چپ کافی نیست |
+| M38 | NO_PIVOT | PIVOT_GENERATION_REOPENED | INSUFFICIENT_HISTORY | تغییر مؤثر رخ داده و source-coverage/history boundary کمتر از L کندل چپ فراهم می‌کند؛ هیچ slot موردانتظار داخلی مفقود نیست |
 | M39 | یکی از CANDIDATE، PENDING_CONFIRMATION، WAITING_FOR_CENTER_CLOSE، INSUFFICIENT_HISTORY، BLOCKED_DATA یا CONFIRMED | PIVOT_SUPERSEDED | SUPERSEDED | برای هر وضعیت مبدأ به‌صورت مستقل؛ successor با pivot_id مستقل و رابطه جانشینی صریح ثبت شده است |
 | M40 | هر وضعیت شامل UNSEEN و وضعیت‌های terminal | PIVOT_REEVALUATION_COMPLETED | بدون تغییر | audit-only؛ stream_sequence افزایش، state_version ثابت؛ generation_id برای UNSEEN تهی و برای وضعیت‌های دارای generation مطابق head جاری است |
 | M41 | PENDING_CONFIRMATION در generation بازشده پس از INVALIDATED | PIVOT_RECONFIRMED | CONFIRMED | R شاهد راست متوالی، بسته، معتبر و بدون نقض کامل است؛ parent_generation_id و invalidates_generation_id به نسل باطل‌شده متصل‌اند؛ generation_no ثابت می‌ماند |
@@ -741,18 +741,18 @@ Highها و Lowها باید مستقل ارزیابی شوند. اگر هر د�
 | M10 | T65 | T105 | در T105 فقط هیچ شاهد راست واجد شرایطی مشاهده نشده باشد؛ هندسه و سایر شروط ثابت بمانند |
 | M11 | T66 | T106 | در T106 فقط شاهد راست بسته/معتبر به مقداری تغییر کند که نامساوی اکید سمت راست را نقض نکند |
 | M12 | T67 | T107 | در T107 فقط Gap داخلی unresolved به وضعیت پیوستگی معتبر تغییر کند؛ quality و ترتیب ثابت بمانند |
-| M13 | T68 | T108 | در T108 فقط L تاریخچه چپ دوباره کافی شود؛ حذف/اصلاح تاریخی و سایر ورودی‌ها ثابت بمانند |
+| M13 | T68 | T108 | در T108 فقط source-coverage/history boundary به عقب برگردد تا L کندل چپ دوباره در دسترس باشد؛ هیچ slot داخلی مفقود نشود و سایر ورودی‌ها ثابت بمانند |
 | M14 | T69 | T109 | در T109 فقط یکی از R شاهدها OPEN شود؛ تعداد، مقادیر و اعتبار سایر شاهدها ثابت بمانند |
 | M15 | T70 | T110 | در T110 فقط شاهد ناقض به مقداری تغییر کند که نامساوی هندسی مربوط را رعایت کند |
 | M16 | T71 | T111 | در T111 فقط Gap داخلی unresolved به وضعیت پیوستگی معتبر تغییر کند؛ quality و ترتیب ثابت بمانند |
-| M17 | T72 | T112 | در T112 فقط L تاریخچه چپ دوباره کافی شود؛ اصلاح تاریخی و سایر ورودی‌ها ثابت بمانند |
+| M17 | T72 | T112 | در T112 فقط source-coverage/history boundary به عقب برگردد تا L کندل چپ دوباره در دسترس باشد؛ هیچ slot داخلی مفقود نشود و سایر ورودی‌ها ثابت بمانند |
 | M18 | T73 | T113 | در T113 فقط lifecycle مرکز OPEN باقی بماند؛ کیفیت موقت و L کافی ثابت بمانند |
 | M19 | T74 | T114 | در T114 فقط هیچ شاهد راست واجد شرایطی موجود نباشد؛ مرکز CLOSED/معتبر و سایر شروط ثابت بمانند |
 | M20 | T75 | T115 | در T115 فقط quality نهایی OHLC از INVALID به VALID تغییر کند؛ Gap و ترتیب معتبر ثابت بمانند |
-| M21 | T76 | T116 | در T116 فقط L تاریخچه چپ کافی شود؛ مرکز بسته و سایر ورودی‌ها ثابت بمانند |
+| M21 | T76 | T116 | در T116 فقط source-coverage/history boundary به عقب برگردد تا L کندل چپ دوباره در دسترس باشد؛ مرکز بسته و نبود slot داخلی مفقود ثابت بمانند |
 | M22 | T77 | T117 | در T117 فقط شرط هندسی نقض نشود؛ مرکز CLOSED و معتبر باقی بماند |
 | M23 | T78 | T118 | در T118 فقط lifecycle مرکز CLOSED باشد؛ علت قبلی Block رفع و کیفیت موقت معتبر باقی بماند |
-| M24 | T79 | T119 | در T119 فقط L تاریخچه چپ کافی باشد؛ علت قبلی Block رفع و نبود Gap داخلی ثابت بماند |
+| M24 | T79 | T119 | در T119 فقط source-coverage/history boundary به عقب برگردد تا L کندل چپ فراهم شود؛ علت قبلی Block رفع و نبود slot داخلی مفقود ثابت بماند |
 | M25 | T80 | T120 | در T120 فقط یک شاهد راست غیرناقضِ واجد شرایط موجود باشد؛ علت Block رفع و سایر شروط ثابت بمانند |
 | M26 | T81 | T121 | در T121 فقط R شاهد کامل شود؛ کیفیت معتبر و نبود تناقض ثابت بمانند |
 | M27 | T82 | T122 | در T122 فقط شاهد ناقض به مقداری تغییر کند که شرط هندسی را نقض نکند؛ علت Block رفع و سایر شروط ثابت بمانند |
@@ -760,13 +760,13 @@ Highها و Lowها باید مستقل ارزیابی شوند. اگر هر د�
 | M29 | T84 | T124 | در T124 فقط fingerprint مؤثر نسبت به نسل NO_PIVOT تغییر نکرده باشد؛ سایر شروط Candidate ثابت بمانند |
 | M30 | T85 | T125 | در T125 فقط هیچ شاهد راست واجد شرایطی وجود نداشته باشد؛ fingerprint جدید، داده معتبر و مرکز بسته ثابت بمانند |
 | M31 | T86 | T126 | در T126 فقط quality نامعتبر به VALID تغییر کند؛ fingerprint مؤثر جدید، نبود Gap و ترتیب معتبر ثابت بمانند |
-| M32 | T87 | T127 | در T127 فقط L تاریخچه چپ کافی باشد؛ fingerprint مؤثر جدید و نبود Gap داخلی ثابت بمانند |
+| M32 | T87 | T127 | در T127 فقط source-coverage/history boundary به عقب برگردد تا L کندل چپ فراهم شود؛ fingerprint مؤثر جدید و نبود slot داخلی مفقود ثابت بمانند |
 | M33 | T88 | T128 | در T128 فقط lifecycle مرکز CLOSED باشد؛ fingerprint جدید و کیفیت موقت معتبر ثابت بمانند |
 | M34 | T89 | T129 | در T129 فقط invalidates_generation_id به نسل دیگری اشاره کند؛ R کامل و سایر پیوندهای generation معتبر بمانند |
 | M35 | T90 | T130 | در T130 فقط داده مؤثر نسبت به نسل NO_PIVOT تغییر نکرده باشد؛ سایر شروط Candidate ثابت بمانند |
 | M36 | T91 | T131 | در T131 فقط هیچ شاهد راست واجد شرایطی وجود نداشته باشد؛ تغییر مؤثر و اعتبار داده ثابت بمانند |
 | M37 | T92 | T132 | در T132 فقط Gap داخلی unresolved به پیوستگی معتبر تغییر کند؛ تغییر مؤثر و quality/ترتیب ثابت بمانند |
-| M38 | T93 | T133 | در T133 فقط L تاریخچه چپ کافی باشد؛ تغییر مؤثر و نبود Gap داخلی ثابت بمانند |
+| M38 | T93 | T133 | در T133 فقط source-coverage/history boundary به عقب برگردد تا L کندل چپ فراهم شود؛ تغییر مؤثر و نبود slot داخلی مفقود ثابت بمانند |
 | M39 | T94 | T134 | در T134 به‌صورت subcaseهای مستقل، هر بار فقط یکی از این guardها نقض شود: successor وجود نداشته باشد؛ یا pivot_id جانشین مستقل نباشد؛ یا رابطه supersedes صریح وجود نداشته باشد. سایر دو guard در هر subcase معتبر بمانند |
 | M40 | T95 | T135 | در T135 فقط state_version توسط audit-only افزایش یابد؛ state مبدأ، sequence، event linkage و generation association معتبر بمانند |
 | M41 | T148 | T149 | در T149 فقط شرط R کامل نقض شود؛ parent_generation_id و invalidates_generation_id معتبر بمانند |
