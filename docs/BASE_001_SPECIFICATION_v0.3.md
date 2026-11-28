@@ -307,7 +307,15 @@ event_id = idempotency_key
 
 | وضعیت قبلی | رویداد | وضعیت بعدی | شرط لازم |
 |---|---|---|---|
-| `CANDIDATE` | `PIVOT_CONFIRMATION_PENDING` | `PENDING_CONFIRMATION` | شاهد راست کامل نیست و تناقضی نیست |
+| وضعیت آغازین `UNSEEN` | `PIVOT_CANDIDATE_OBSERVED` | `CANDIDATE` | مرکز و L شاهد چپ بسته و معتبرند؛ هنوز شاهد راست واجد شرایط دریافت نشده است |
+| `CANDIDATE` | `PIVOT_CONFIRMATION_PENDING` | `PENDING_CONFIRMATION` | شاهد راست دریافت شده ولی R شاهد کامل نیست و تناقضی نیست |
+| `WAITING_FOR_CENTER_CLOSE` | `PIVOT_CANDIDATE_OBSERVED` | `CANDIDATE` | مرکز بسته و نهایی شده، کیفیت معتبر است و هنوز شاهد راست واجد شرایطی نیست |
+| `WAITING_FOR_CENTER_CLOSE` | `PIVOT_CONFIRMATION_PENDING` | `PENDING_CONFIRMATION` | مرکز بسته/معتبر شده و حداقل یک شاهد راست بدون تناقض موجود است |
+| `WAITING_FOR_CENTER_CLOSE` | `PIVOT_EVALUATION_BLOCKED` | `BLOCKED_DATA` | پس از بسته‌شدن، OHLC/metadata نهایی نامعتبر است |
+| `BLOCKED_DATA` | `PIVOT_CANDIDATE_OBSERVED` | `CANDIDATE` | علت رفع شده؛ داده معتبر است و هنوز شاهد راست واجد شرایطی نیست |
+| `BLOCKED_DATA` | `PIVOT_CONFIRMATION_PENDING` | `PENDING_CONFIRMATION` | علت رفع شده؛ داده معتبر و شواهد راست ناقص ولی بدون تناقض‌اند |
+| `BLOCKED_DATA` | `PIVOT_REJECTED` | `NO_PIVOT` | پس از رفع علت، ارزیابی کامل تناقض هندسی را ثابت می‌کند |
+| `NO_PIVOT` | `PIVOT_CANDIDATE_OBSERVED` | `CANDIDATE` | فقط پس از تغییر مؤثر داده و آغاز generation جدید؛ event رد قبلی حفظ می‌شود |
 | `CANDIDATE` | `PIVOT_REJECTED` | `NO_PIVOT` | شاهد بسته/معتبر شرط هندسی را نقض کرده است |
 | `PENDING_CONFIRMATION` | `PIVOT_REJECTED` | `NO_PIVOT` | شاهد بسته/معتبر شرط هندسی را نقض کرده است |
 | `CANDIDATE` یا `PENDING_CONFIRMATION` | `PIVOT_EVALUATION_BLOCKED` | `BLOCKED_DATA` | کیفیت/Gap/ترتیب مانع ارزیابی قطعی است |
@@ -337,10 +345,11 @@ event_id = idempotency_key
 
 **قرارداد byte-level canonical serialization و Hash:**
 
-1. UTF-8 بدون BOM و بدون whitespace غیرمعنایی؛ serialization نسخه‌دار با `canonicalization_schema` اجباری.
-2. JSON canonical با کلیدهای مرتب‌شده بر اساس code point پس از Unicode NFC؛ کلید تکراری ممنوع؛ رشته‌ها NFC می‌شوند و raw source جداگانه حفظ می‌شود.
-3. قیمت و اعداد اعشاری هرگز JSON number یا binary float نیستند؛ رشته Decimal canonical بدون +، بدون leading zero غیرضروری و بدون trailing zero غیرمعنادارند؛ صفر `"0"` و `-0` نیز `"0"` است. اعداد صحیح ده‌دهی بدون leading zero هستند.
+1. UTF-8 بدون BOM و بدون whitespace خارج از رشته‌ها؛ serialization نسخه‌دار با `canonicalization_schema` اجباری است.
+2. JSON canonical با کلیدهای object مرتب‌شده بر اساس ترتیب Unicode scalar code point پس از NFC است. همه کلیدها ابتدا NFC می‌شوند؛ اگر دو کلید پس از NFC یکسان شوند، ورودی رد می‌شود. رشته‌ها NFC می‌شوند و raw source جداگانه حفظ می‌شود.
+3. قیمت و اعداد اعشاری هرگز JSON number یا binary float نیستند؛ به‌صورت رشته Decimal canonical بدون علامت مثبت، leading zero غیرضروری یا trailing zero غیرمعنادار serialise می‌شوند؛ صفر `"0"` و `-0` نیز `"0"` است. JSON number فقط برای integerهای در بازه signed 64-bit مجاز است؛ نمایش آن base-10، بدون leading zero، بدون exponent و با `-0` canonical برابر `0` است. integer خارج از این بازه باید به رشته decimal schema-defined تبدیل شود.
 4. `null` با فیلد غایب متفاوت است: nullable صریح با null serialise می‌شود و فیلد غایب حذف می‌شود؛ schema اجباری/اختیاری/nullable را تعیین می‌کند.
+5. قواعد دقیق escape رشته: `"` و `\\` escape می‌شوند؛ کنترل‌کاراکترهای U+0000 تا U+001F با escape کوتاه استاندارد (`\\b`, `\\f`, `\\n`, `\\r`, `\\t`) یا `\\u00xx` با hex کوچک‌حرف serialise می‌شوند؛ سایر Unicodeها مستقیم به UTF-8 نوشته می‌شوند؛ `/` escape نمی‌شود. هیچ فضای خالی بین tokenهای JSON مجاز نیست.
 5. timestampها UTC و RFC 3339 با precision ثابت schema هستند؛ timezoneهای معادل یک نمایش canonical دارند و precision بی‌صدا تغییر نمی‌کند.
 6. آرایه‌ها ترتیب معنایی خود را حفظ می‌کنند؛ setهای بدون ترتیب با کلید canonical عضوها مرتب می‌شوند؛ iteration order یک set/map ممنوع است.
 7. Boolean/null با literalهای استاندارد JSON؛ NaN و Infinity ممنوع.
