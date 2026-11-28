@@ -232,19 +232,37 @@ BUY/SELL و نماد، زمان و timeframe، Entry/Zone، SL، TP1/TP2/TP3، R
 ```text
 MT5-INTELLIGENCE/
 ├── README.md
-├── docs/PROJECT_SPECIFICATION.md
-├── docs/ROADMAP.md
-├── mt5/connection/
-├── mt5/market_data/
-├── mt5/symbol_metadata/
-├── mql5/Experts/MT5IntelligenceBridge.mq5
-├── analysis/{swings,structure,levels,liquidity,order_blocks,fair_value_gaps}/
-├── signals/  chart/  telegram/  storage/
-├── monitoring/  backtesting/  tests/  config/  scripts/
+├── docs/
+│   ├── PROJECT_SPECIFICATION.md
+│   ├── PHASE_0_DECISION_REGISTER.md
+│   ├── ROADMAP.md
+│   └── assets/
+│       └── architecture.svg
+├── mt5/
+│   ├── connection/
+│   ├── market_data/
+│   └── symbol_metadata/
+├── mql5/
+│   └── Experts/
+│       └── MT5IntelligenceBridge.mq5
+├── analysis/
+│   ├── swings/
+│   ├── structure/
+│   ├── levels/
+│   ├── liquidity/
+│   ├── order_blocks/
+│   └── fair_value_gaps/
+├── signals/
+├── chart/
+├── telegram/
+├── storage/
+├── monitoring/
+├── backtesting/
+├── tests/
+├── config/
+├── scripts/
 ├── .env.example
 └── pyproject.toml
-
-تکمیل مسیرهای مستندات در همین ساختار: `docs/PHASE_0_DECISION_REGISTER.md` و `docs/assets/architecture.svg` نیز در پوشه `docs/` قرار دارند. نمایش فشرده‌ی چند پوشه در خطوط بالا به معنی ادغام ماژول‌ها نیست؛ هر نام پوشه داخل آکولاد یا کنار هم، مسیر مستقل پیشنهادی خود را دارد.
 ```
 
 
