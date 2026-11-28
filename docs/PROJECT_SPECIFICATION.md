@@ -6,7 +6,8 @@
 **نسخه اول فقط‌خواندنی است:** دریافت داده، تحلیل، رسم و اعلان مجاز است؛ ارسال/اصلاح/بستن سفارش معاملاتی ممنوع است. رمز حساب نباید ذخیره یا لاگ شود.
 
 ## 1. اتصال MT5 و داده
-- **Phase 1 تا Phase 5:** اتصال و دریافت داده از ترمینال نصب‌شده MT5 در Windows فقط از طریق بسته رسمی Python با نام `MetaTrader5` انجام می‌شود؛ در این فازها Bridge یا ارتباط مستقل Python/MQL5 مسیر موازی دریافت داده نیست. **Phase 6:** Expert Advisor / Chart Adapter در MQL5 برای نمایش روی چارت و ارتباط با هسته Python مطرح می‌شود؛ روش ارتباط مستقل فقط طبق تصمیم IPC-001 و پس از آزمون مصوب انتخاب می‌شود. هر تغییر این مرزبندی نیازمند اصلاح رسمی مشخصات و Register است.
+- اتصال به ترمینال نصب‌شده MT5 در Windows از طریق Python MetaTrader5 و/یا Expert Advisor در MQL5.
+- **تفسیر اجرایی مرحله‌ای این بند:** Phase 1 تا Phase 5 اتصال و دریافت داده از ترمینال فقط از طریق بسته رسمی Python با نام `MetaTrader5` انجام می‌شود؛ در این فازها Bridge یا ارتباط مستقل Python/MQL5 مسیر موازی دریافت داده نیست. Phase 6، Expert Advisor / Chart Adapter در MQL5 برای نمایش روی چارت و ارتباط با هسته Python مطرح می‌شود؛ روش ارتباط مستقل فقط طبق تصمیم IPC-001 و پس از آزمون مصوب انتخاب می‌شود. این توضیح، مرزبندی فازها را روشن می‌کند و تغییر آن فقط با اصلاح رسمی مشخصات و Register مجاز است.
 - تشخیص مسیر ترمینال، initialize، اتصال ترمینال و سرور بروکر، قطع اتصال و بازیابی.
 - خواندن امن اطلاعات غیرمحرمانه حساب و وضعیت حساب؛ عدم ثبت رمز.
 - کشف نمادهای بروکر و نام دقیق با پسوندها؛ فرض ثابت XAUUSD/BTCUSD ممنوع.
@@ -223,41 +224,27 @@ BUY/SELL و نماد، زمان و timeframe، Entry/Zone، SL، TP1/TP2/TP3، R
 - نبود secret در Git و log.
 
 ## 12. معیار Done و ساختار پیشنهادی
-قابلیت فقط وقتی Done است که کد واقعی مطابق الزام و تصمیم مصوب، تست مثبت/منفی و مرزی، regression، مستندات، آزمون خطا/قطع/بازیابی و شواهد CI قابل بازبینی داشته باشد؛ برای قابلیت‌های وابسته به MT5/بروکر، آزمون روی محیط واقعی نیز لازم است. ایجاد فایل، mock موفق، تست ناقص یا سبزشدن workflow به‌تنهایی Done نیست. وجود سند به معنی پیاده‌سازی نیست.
+قابلیت فقط با کد واقعی، تست مثبت/منفی، regression، مستندات، آزمون قطع/بازیابی و شواهد CI Done است. وجود سند به معنی پیاده‌سازی نیست.
+
+تکمیل معیار Done: کد باید مطابق الزام و تصمیم مصوب باشد؛ تست‌های مثبت، منفی و مرزی و regression، مستندات، آزمون خطا/قطع/بازیابی و شواهد CI قابل بازبینی لازم‌اند. قابلیت‌های وابسته به MT5/بروکر به آزمون محیط واقعی نیاز دارند. ایجاد فایل، mock موفق، تست ناقص یا سبزشدن workflow به‌تنهایی Done نیست.
 
 ساختار پیشنهادی:
 ```text
 MT5-INTELLIGENCE/
 ├── README.md
-├── docs/
-│   ├── PROJECT_SPECIFICATION.md
-│   ├── PHASE_0_DECISION_REGISTER.md
-│   ├── ROADMAP.md
-│   └── assets/
-│       └── architecture.svg
-├── mt5/
-│   ├── connection/
-│   ├── market_data/
-│   └── symbol_metadata/
+├── docs/PROJECT_SPECIFICATION.md
+├── docs/ROADMAP.md
+├── mt5/connection/
+├── mt5/market_data/
+├── mt5/symbol_metadata/
 ├── mql5/Experts/MT5IntelligenceBridge.mq5
-├── analysis/
-│   ├── swings/
-│   ├── structure/
-│   ├── levels/
-│   ├── liquidity/
-│   ├── order_blocks/
-│   └── fair_value_gaps/
-├── signals/
-├── chart/
-├── telegram/
-├── storage/
-├── monitoring/
-├── backtesting/
-├── tests/
-├── config/
-├── scripts/
+├── analysis/{swings,structure,levels,liquidity,order_blocks,fair_value_gaps}/
+├── signals/  chart/  telegram/  storage/
+├── monitoring/  backtesting/  tests/  config/  scripts/
 ├── .env.example
 └── pyproject.toml
+
+تکمیل مسیرهای مستندات در همین ساختار: `docs/PHASE_0_DECISION_REGISTER.md` و `docs/assets/architecture.svg` نیز در پوشه `docs/` قرار دارند. نمایش فشرده‌ی چند پوشه در خطوط بالا به معنی ادغام ماژول‌ها نیست؛ هر نام پوشه داخل آکولاد یا کنار هم، مسیر مستقل پیشنهادی خود را دارد.
 ```
 
 
