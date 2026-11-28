@@ -884,7 +884,7 @@ T146 باید canonical JSON، canonical bytes/Hex و SHA-256 را مستقل as
 - Expected bytes hex: 7b2263616e6f6e6963616c697a6174696f6e5f736368656d61223a22424153453030312d434a2d31222c226d656d62657273223a5b2261222c227a225d7d
 - Expected SHA-256: 28b305e498390cce455db6c20e21e24b585e5e447f89f53139fbeacb2007733d
 
-برای V1 تا V8، آزمون باید هر سه مورد JSON/bytes/hash را دقیقاً با expected بالا مقایسه کند. V1 باید از ورودی decomposed به خروجی composed برسد؛ V2 باید هر سه ورودی را به یک بردار برساند؛ V3/V4 مرز integer و نوع رشته را رعایت کنند؛ V5 فقط معادل‌بودن timezoneها را در پروفایل microsecond ثابت کند؛ V6 escapeها را byte-for-byte بسنجد؛ V7 مستقل از ترتیب iteration ورودی مرتب شود. این بردارها تصمیمی درباره precision نهایی timestampهای بازار یا سیاست Tick ایجاد نمی‌کنند.
+برای V1 تا V8، آزمون باید هر سه مورد JSON/bytes/hash را دقیقاً با expected بالا مقایسه کند. V1 باید از ورودی decomposed به خروجی composed برسد؛ V2 باید هر سه ورودی را به یک بردار برساند؛ V3/V4/V8 مرز integer و نوع رشته را در هر دو سمت مثبت و منفی رعایت کنند؛ V5 فقط معادل‌بودن timezoneها را در پروفایل microsecond ثابت کند؛ V6 escapeها را byte-for-byte بسنجد؛ V7 مستقل از ترتیب iteration ورودی مرتب شود. این بردارها تصمیمی درباره precision نهایی timestampهای بازار یا سیاست Tick ایجاد نمی‌کنند.
 
 **بردارهای رد بدون digest:**
 - **R1 — NFC key collision:** object با کلیدهای خام é و e\u0301 پس از NFC دارای کلید تکراری است؛ ورودی باید پیش از canonical JSON و hash رد شود.
