@@ -365,7 +365,7 @@ event_id = idempotency_key
 | M36 | NO_PIVOT | PIVOT_GENERATION_REOPENED | PENDING_CONFIRMATION | تغییر مؤثر، نسل تازه با شاهد راست ناقص می‌سازد |
 | M37 | NO_PIVOT | PIVOT_GENERATION_REOPENED | BLOCKED_DATA | تغییر مؤثر رخ داده ولی quality/Gap مانع است |
 | M38 | NO_PIVOT | PIVOT_GENERATION_REOPENED | INSUFFICIENT_HISTORY | تغییر مؤثر رخ داده ولی تاریخچه چپ کافی نیست |
-| M39 | وضعیت فعال غیرپایانی | PIVOT_SUPERSEDED | SUPERSEDED | successor با pivot_id مستقل و رابطه جانشینی صریح ثبت شده است |
+| M39 | یکی از CANDIDATE، PENDING_CONFIRMATION، WAITING_FOR_CENTER_CLOSE، INSUFFICIENT_HISTORY، BLOCKED_DATA یا CONFIRMED | PIVOT_SUPERSEDED | SUPERSEDED | برای هر وضعیت مبدأ به‌صورت مستقل؛ successor با pivot_id مستقل و رابطه جانشینی صریح ثبت شده است |
 | M40 | هر وضعیت | PIVOT_REEVALUATION_COMPLETED | بدون تغییر | audit-only؛ فقط stream_sequence افزایش می‌یابد |
 | M41 | PENDING_CONFIRMATION در generation بازشده پس از INVALIDATED | PIVOT_RECONFIRMED | CONFIRMED | R شاهد کامل است؛ parent_generation_id و invalidates_generation_id به نسل باطل‌شده متصل‌اند؛ generation_no ثابت می‌ماند |
 
@@ -404,6 +404,7 @@ event_id = idempotency_key
 - crash پیش از commit append یعنی هیچ event پذیرفته‌شده‌ای وجود ندارد. crash پس از commit و پیش از projection یعنی event در log می‌ماند و پس از restart از cursor دوباره اعمال می‌شود. crash پس از commit projection و پیش از acknowledgement یعنی retry همان event_id no-op است.
 - اگر پیاده‌سازی append و projection را در یک تراکنش واحد انجام دهد، حالت crash میان آن دو رخ نمی‌دهد؛ با این حال semantics قابل مشاهده باید با همین قرارداد recovery سازگار باشد. این سند انتخاب معماری ذخیره‌سازی را نهایی نمی‌کند.
 - دو worker با expected state/sequence یکسان و fingerprintهای متفاوت نمی‌توانند هر دو از یک predecessor transition متعارض append کنند. CAS/unique stream append فقط یک برنده دارد؛ بازنده باید state و ورودی authoritative را reload و reevaluate کند.
+- در لحظه append، ورودی worker باید با revision/sequence مرجع authoritative که DATA-001/HIST-002 تعریف می‌کنند سازگار باشد؛ CAS به‌تنهایی مجوز پذیرش revision قدیمی نیست. اگر ورودی قدیمی پیش از معلوم‌شدن revision جدید به‌طور معتبر commit شده باشد، event آن immutable می‌ماند و revision جدید بعداً reevaluation/transition بعدی می‌سازد؛ اگر revision جدید در همان لحظه authoritative است، worker قدیمی stale است و رد می‌شود.
 - ترتیب authoritative اصلاح‌های تاریخی از worker arrival time یا ترتیب threadها استنتاج نمی‌شود؛ باید از sequence/revision semantics مصوب DATA-001/HIST-002 بیاید. اگر تقدم دو ورودی متفاوت قابل تعیین نیست، هیچ‌کدام نباید به‌عنوان حقیقت نهایی انتخاب شود و ارزیابی BLOCKED_DATA/REVISION_ORDER_UNRESOLVED می‌ماند.
 - اگر worker قدیمی بعد از پذیرش ورودی جدید برسد، stale است و رد می‌شود؛ تنها retry همان event_id قبلاً پذیرفته‌شده می‌تواند no-op باشد.
 
@@ -733,7 +734,7 @@ Highها و Lowها باید مستقل ارزیابی شوند. اگر هر د�
 | M36 | T91 | T131 | داده مؤثر تغییر نکرده یا شروط Pending برقرار نیست |
 | M37 | T92 | T132 | هیچ quality/Gap مانعی وجود ندارد |
 | M38 | T93 | T133 | تاریخچه چپ کافی است یا صرفاً Gap داخلی وجود دارد |
-| M39 | T94 | T134 | successor مستقل یا رابطه جانشینی صریح وجود ندارد |
+| M39 | T94 | T134 | برای هر یک از شش وضعیت مبدأ به‌صورت parameterized؛ successor مستقل یا رابطه جانشینی صریح وجود ندارد |
 | M40 | T95 | T135 | audit event به‌اشتباه projection را تغییر می‌دهد یا sequence/version را رعایت نمی‌کند |
 | M41 | T148 | T149 | generation بازشده از Pending بدون R شاهد کامل Reconfirmed شود یا parent invalidation نادرست باشد |
 
