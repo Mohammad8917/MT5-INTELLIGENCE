@@ -339,7 +339,7 @@ event_id = idempotency_key
 | M05 | INSUFFICIENT_HISTORY | PIVOT_CANDIDATE_OBSERVED | CANDIDATE | L تاریخچه چپ تکمیل، شرط هندسی سمت چپ برقرار، داده معتبر و مرکز CLOSED/نهایی است؛ هیچ کندل سمت راست هنوز مشاهده نشده است |
 | M06 | INSUFFICIENT_HISTORY | PIVOT_CONFIRMATION_PENDING | PENDING_CONFIRMATION | L تاریخچه چپ تکمیل و شرط هندسی سمت چپ برقرار، مرکز CLOSED/معتبر است؛ lifecycle حداقل یک slot راست ثبت شده است؛ slotهای OPEN شاهد هندسی نیستند و R شاهد بسته/معتبر کامل نشده؛ هیچ شاهد بسته/معتبر نامساوی متناظر را نقض نمی‌کند |
 | M07 | INSUFFICIENT_HISTORY | PIVOT_EVALUATION_BLOCKED | BLOCKED_DATA | پس از INSUFFICIENT_HISTORY، هر مانع داده‌ای قطعی در ورودی مؤثر وجود داشته باشد: کیفیت/OHLC، timestamp/ترتیب/metadata نامعتبر، Gap داخلی unresolved یا missing-expected پس از مهلت مصوب؛ علت دقیق ثبت می‌شود |
-| M08 | INSUFFICIENT_HISTORY | PIVOT_WAITING_FOR_CENTER_CLOSE | WAITING_FOR_CENTER_CLOSE | تاریخچه چپ کافی شده اما مرکز صریحاً OPEN است |
+| M08 | INSUFFICIENT_HISTORY | PIVOT_WAITING_FOR_CENTER_CLOSE | WAITING_FOR_CENTER_CLOSE | تاریخچه چپ اکنون L کافی است، کیفیت موقت معتبر و هیچ مانع کیفیت/Gap/ترتیب/metadata وجود ندارد؛ lifecycle مرکز صریحاً OPEN است |
 | M09 | INSUFFICIENT_HISTORY | PIVOT_REJECTED | NO_PIVOT | L تاریخچه چپ تکمیل، مرکز CLOSED/معتبر و کیفیت/ترتیب معتبر است؛ دست‌کم یک شاهد معتبر شرط هندسی را نقض می‌کند |
 | M10 | CANDIDATE | PIVOT_CONFIRMATION_PENDING | PENDING_CONFIRMATION | شرط هندسی سمت چپ برقرار؛ lifecycle حداقل یک slot راست در stream ثبت شده است؛ slot می‌تواند صریحاً OPEN باشد یا CLOSED/VALID؛ اگر OPEN است OHLC آن مصرف نمی‌شود و اگر CLOSED/VALID است در شمار R منظور می‌شود؛ R کامل نیست و هیچ شاهد بسته/معتبر نامساوی متناظر را نقض نمی‌کند |
 | M11 | CANDIDATE | PIVOT_REJECTED | NO_PIVOT | دست‌کم یک شاهد چپ یا راستِ بسته/معتبر نامساوی هندسی متناظر را نقض می‌کند؛ داده و lifecycle معتبرند |
@@ -362,13 +362,13 @@ event_id = idempotency_key
 | M28 | CONFIRMED | PIVOT_INVALIDATED | INVALIDATED | تغییر مؤثر، confirmation نسل جاری را باطل می‌کند |
 | M29 | INVALIDATED | PIVOT_GENERATION_REOPENED | CANDIDATE | نسل قبلی پایان یافته؛ fingerprint مؤثر جدید، L کافی و شرط هندسی سمت چپ برقرار، مرکز CLOSED/معتبر و داده معتبر است؛ هیچ کندل سمت راست هنوز مشاهده نشده است |
 | M30 | INVALIDATED | PIVOT_GENERATION_REOPENED | PENDING_CONFIRMATION | fingerprint مؤثر جدید، L کافی و شرط هندسی سمت چپ برقرار، مرکز CLOSED/معتبر و داده معتبر است؛ lifecycle حداقل یک slot راست ثبت شده، slotهای OPEN شاهد هندسی نیستند و R شاهد بسته/معتبر کامل نشده؛ هیچ شاهد بسته/معتبر نامساوی را نقض نمی‌کند |
-| M31 | INVALIDATED | PIVOT_GENERATION_REOPENED | BLOCKED_DATA | fingerprint مؤثر جدید است اما quality یک کندل موردنیاز نامعتبر است؛ Gap و ترتیب سایر داده‌ها معتبرند |
+| M31 | INVALIDATED | PIVOT_GENERATION_REOPENED | BLOCKED_DATA | fingerprint مؤثر جدید است و یک مانع داده‌ای قطعی وجود دارد: کیفیت/OHLC، timestamp/ترتیب/metadata نامعتبر، Gap داخلی unresolved یا missing-expected پس از مهلت مصوب؛ علت دقیق ثبت می‌شود و generation جدید در BLOCKED_DATA فعال می‌ماند |
 | M32 | INVALIDATED | PIVOT_GENERATION_REOPENED | INSUFFICIENT_HISTORY | نسل جدید با source-coverage/history boundary صریح کمتر از L کندل چپ دارد؛ هیچ slot موردانتظار داخلی مفقود نیست |
-| M33 | INVALIDATED | PIVOT_GENERATION_REOPENED | WAITING_FOR_CENTER_CLOSE | نسل جدید ایجاد می‌شود؛ مرکز صریحاً OPEN است |
+| M33 | INVALIDATED | PIVOT_GENERATION_REOPENED | WAITING_FOR_CENTER_CLOSE | fingerprint مؤثر جدید، L تاریخچه کافی، کیفیت موقت معتبر و بدون مانع Gap/ترتیب/metadata است؛ lifecycle مرکز صریحاً OPEN است و High/Low موقت مصرف نمی‌شود |
 | M34 | INVALIDATED | PIVOT_RECONFIRMED | CONFIRMED | نسل جدید از ابتدا شرط هندسی L سمت چپ و R شاهد راست متوالی، بسته و معتبر بدون نقض را دارد؛ parent_generation_id و invalidates_generation_id هر دو به generation باطل‌شده قبلی اشاره می‌کنند |
 | M35 | NO_PIVOT | PIVOT_GENERATION_REOPENED | CANDIDATE | داده مؤثر پس از نسل ردشده تغییر کرده؛ L کافی و شرط هندسی سمت چپ برقرار، مرکز CLOSED/معتبر و داده معتبر است و هیچ کندل سمت راست هنوز مشاهده نشده است |
 | M36 | NO_PIVOT | PIVOT_GENERATION_REOPENED | PENDING_CONFIRMATION | تغییر مؤثر، L کافی و شرط هندسی سمت چپ برقرار، مرکز CLOSED/معتبر و داده معتبر؛ lifecycle حداقل یک slot راست ثبت شده، slotهای OPEN شاهد هندسی نیستند و R شاهد بسته/معتبر کامل نشده؛ هیچ شاهد بسته/معتبر نامساوی را نقض نمی‌کند |
-| M37 | NO_PIVOT | PIVOT_GENERATION_REOPENED | BLOCKED_DATA | تغییر مؤثر رخ داده و یک Gap داخلی unresolved در slot موردنیاز وجود دارد؛ quality و ترتیب سایر داده‌ها معتبرند |
+| M37 | NO_PIVOT | PIVOT_GENERATION_REOPENED | BLOCKED_DATA | fingerprint مؤثر جدید است و یک مانع داده‌ای قطعی وجود دارد: کیفیت/OHLC، timestamp/ترتیب/metadata نامعتبر، Gap داخلی unresolved یا missing-expected پس از مهلت مصوب؛ علت دقیق ثبت می‌شود و generation جدید در BLOCKED_DATA فعال می‌ماند |
 | M38 | NO_PIVOT | PIVOT_GENERATION_REOPENED | INSUFFICIENT_HISTORY | تغییر مؤثر رخ داده و source-coverage/history boundary کمتر از L کندل چپ فراهم می‌کند؛ هیچ slot موردانتظار داخلی مفقود نیست |
 | M39 | یکی از CANDIDATE، PENDING_CONFIRMATION، WAITING_FOR_CENTER_CLOSE، INSUFFICIENT_HISTORY، BLOCKED_DATA یا CONFIRMED | PIVOT_SUPERSEDED | SUPERSEDED | برای هر وضعیت مبدأ به‌صورت مستقل؛ successor با pivot_id مستقل و رابطه جانشینی صریح ثبت شده است |
 | M40 | هر وضعیت شامل UNSEEN و وضعیت‌های terminal | PIVOT_REEVALUATION_COMPLETED | بدون تغییر | audit-only؛ stream_sequence افزایش، state_version ثابت؛ generation_id برای UNSEEN تهی و برای وضعیت‌های دارای generation مطابق head جاری است |
@@ -737,7 +737,7 @@ Highها و Lowها باید مستقل ارزیابی شوند. اگر هر د�
 
 **آزمون‌های مثبت/منفی ماتریس انتقال (T56–T135 و T148–T151):**
 
-شناسه‌های T56–T95 آزمون‌های مثبت و T96–T135 آزمون‌های منفی ماتریس M01–M40 هستند؛ تعریف fixture مثبت از شرط همان ردیف ماتریس و fixture منفی از همان fixture با نقض تنها guard مشخص‌شده در ستون انتظار منفی ساخته می‌شود. هر بدیل جداگانه در ستون انتظار منفی یک subcase مستقل است و چند guard در یک subcase با هم نقض نمی‌شوند. T148/T149 و T150/T151 زوج‌های مثبت/منفی M41 و M42 و T163/T164، T165/T166 و T167/T168 زوج‌های M43، M44 و M45 هستند؛ T179–T188 آزمون‌های تکمیلی زوجی برای پوشش علت‌های BLOCKED_DATA و slot راست OPEN هستند. در همه آزمون‌های منفی، Event Log، stream_head، stream_sequence، state_version و projection بدون تغییر می‌مانند. M39 و M40 پارامتری‌اند و باید برای تک‌تک وضعیت‌های مبدأ مجاز فهرست‌شده اجرا شوند؛ نتیجه یک نمونه نماینده کافی نیست.
+شناسه‌های T56–T95 آزمون‌های مثبت و T96–T135 آزمون‌های منفی ماتریس M01–M40 هستند؛ تعریف fixture مثبت از شرط همان ردیف ماتریس و fixture منفی از همان fixture با نقض تنها guard مشخص‌شده در ستون انتظار منفی ساخته می‌شود. هر بدیل جداگانه در ستون انتظار منفی یک subcase مستقل است و چند guard در یک subcase با هم نقض نمی‌شوند. T148/T149 و T150/T151 زوج‌های مثبت/منفی M41 و M42 و T163/T164، T165/T166 و T167/T168 زوج‌های M43، M44 و M45 هستند؛ T179–T192 آزمون‌های تکمیلی زوجی برای پوشش علت‌های BLOCKED_DATA و slot راست OPEN هستند. در همه آزمون‌های منفی، Event Log، stream_head، stream_sequence، state_version و projection بدون تغییر می‌مانند. M39 و M40 پارامتری‌اند و باید برای تک‌تک وضعیت‌های مبدأ مجاز فهرست‌شده اجرا شوند؛ نتیجه یک نمونه نماینده کافی نیست.
 
 | انتقال | مثبت | منفی | انتظار منفی |
 |---|---:|---:|---|
@@ -771,13 +771,13 @@ Highها و Lowها باید مستقل ارزیابی شوند. اگر هر د�
 | M28 | T83 | T123 | در T123 فقط داده مؤثر جدید شرط هندسی را نقض نکند؛ predecessor همچنان CONFIRMED و revision معتبر باشد |
 | M29 | T84 | T124 | در T124 فقط fingerprint مؤثر نسبت به نسل NO_PIVOT تغییر نکرده باشد؛ سایر شروط Candidate ثابت بمانند |
 | M30 | T85 | T125 | در T125 فقط هیچ شاهد راست واجد شرایطی وجود نداشته باشد؛ fingerprint جدید، داده معتبر و مرکز بسته ثابت بمانند |
-| M31 | T86 | T126 | در T126 فقط quality نامعتبر به VALID تغییر کند؛ fingerprint مؤثر جدید، نبود Gap و ترتیب معتبر ثابت بمانند |
+| M31 | T86 | T126 | در T126 فقط مانع داده‌ای fixture مثبت رفع شود؛ fingerprint مؤثر جدید و سایر شروط ثابت بمانند؛ T189/T190 زیرحالت‌های کیفیت و علت‌های غیرکیفیتی را پوشش می‌دهند |
 | M32 | T87 | T127 | در T127 فقط source-coverage/history boundary به عقب برگردد تا L کندل چپ فراهم شود؛ fingerprint مؤثر جدید و نبود slot داخلی مفقود ثابت بمانند |
 | M33 | T88 | T128 | در T128 فقط lifecycle مرکز CLOSED باشد؛ fingerprint جدید و کیفیت موقت معتبر ثابت بمانند |
 | M34 | T89 | T129 | در T129 فقط invalidates_generation_id به نسل دیگری اشاره کند؛ R کامل و سایر پیوندهای generation معتبر بمانند |
 | M35 | T90 | T130 | در T130 فقط داده مؤثر نسبت به نسل NO_PIVOT تغییر نکرده باشد؛ سایر شروط Candidate ثابت بمانند |
 | M36 | T91 | T131 | در T131 فقط هیچ شاهد راست واجد شرایطی وجود نداشته باشد؛ تغییر مؤثر و اعتبار داده ثابت بمانند |
-| M37 | T92 | T132 | در T132 فقط Gap داخلی unresolved به پیوستگی معتبر تغییر کند؛ تغییر مؤثر و quality/ترتیب ثابت بمانند |
+| M37 | T92 | T132 | در T132 فقط مانع داده‌ای fixture مثبت رفع شود؛ fingerprint مؤثر جدید و سایر شروط ثابت بمانند؛ T191/T192 زیرحالت‌های کیفیت و علت‌های غیرکیفیتی را پوشش می‌دهند |
 | M38 | T93 | T133 | در T133 فقط source-coverage/history boundary به عقب برگردد تا L کندل چپ فراهم شود؛ تغییر مؤثر و نبود slot داخلی مفقود ثابت بمانند |
 | M39 | T94 | T134 | در T134 به‌صورت subcaseهای مستقل، هر بار فقط یکی از این guardها نقض شود: successor وجود نداشته باشد؛ یا pivot_id جانشین مستقل نباشد؛ یا رابطه supersedes صریح وجود نداشته باشد. سایر دو guard در هر subcase معتبر بمانند |
 | M40 | T95 | T135 | کنترل منفی: درخواست ثبت `PIVOT_REEVALUATION_COMPLETED` با resulting_state_version = expected_previous_state_version + 1، درحالی‌که سایر فیلدها و head معتبرند. append باید به‌علت تغییر غیرمجاز state_version رد شود؛ هیچ event یا تغییر stream_head/stream_sequence/state_version/projection/applied-cursor پذیرفته نشود. آزمون مثبت T95 باید در مقابل ثابت‌ماندن state_version و افزایش دقیقاً یک‌واحدی stream_sequence را اثبات کند |
@@ -911,6 +911,11 @@ T146 باید canonical JSON، canonical bytes/Hex و SHA-256 را مستقل as
 - **T186 — کنترل منفی T185:** فقط همان علت داده‌ای رفع شود و کیفیت موقت معتبر گردد؛ M20 رد شود و هیچ event، sequence، version یا projection تغییر نکند.
 - **T187 — slot راست OPEN به Pending:** پس از CANDIDATE، مشاهدهٔ اولین slot راست با lifecycle صریح OPEN باید از طریق M10 به PENDING_CONFIRMATION برسد؛ High/Low موقت نباید خوانده یا با Pivot مقایسه شود و تعداد شاهدهای واجد شرایط R افزایش نیابد.
 - **T188 — کنترل منفی T187:** فقط مشاهدهٔ slot راست حذف شود؛ M10 رد شود و هیچ event، sequence، version یا projection تغییر نکند.
+- **T189 — INVALIDATED به BLOCKED_DATA:** با fingerprint مؤثر جدید، M31 باید برای subcaseهای مستقلِ quality/OHLC نامعتبر، timestamp/ترتیب/metadata نامعتبر، Gap داخلی unresolved و missing-expected پس از مهلت مصوب، generation تازه را در BLOCKED_DATA آغاز کند؛ علت دقیق و پیوند generation حفظ شود.
+- **T190 — کنترل منفی T189:** در هر subcase فقط همان مانع داده‌ای رفع شود؛ M31 رد شود و هیچ event، sequence، version یا projection تغییر نکند.
+- **T191 — NO_PIVOT به BLOCKED_DATA:** پس از تغییر fingerprint مؤثر، M37 باید برای subcaseهای مستقلِ quality/OHLC نامعتبر، timestamp/ترتیب/metadata نامعتبر، Gap داخلی unresolved و missing-expected پس از مهلت مصوب، generation تازه را در BLOCKED_DATA آغاز کند؛ parent_generation_id به نسل ردشده و invalidates_generation_id به null متصل بماند.
+- **T192 — کنترل منفی T191:** در هر subcase فقط همان مانع داده‌ای رفع شود؛ M37 رد شود و هیچ event، sequence، version یا projection تغییر نکند.
+
 ### خواص سراسری (Property / Regression)
 
 - **Prefix causality:** اجرای الگوریتم فقط با داده قابل مشاهده تا T نباید از داده بعد از T استفاده کند.
