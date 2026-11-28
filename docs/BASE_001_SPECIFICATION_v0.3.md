@@ -716,7 +716,7 @@ Highها و Lowها باید مستقل ارزیابی شوند. اگر هر د�
 | T45 | ارزیابی UNSEEN با کیفیت نامعتبر و lifecycle=OPEN | BLOCKED_DATA بر WAITING_FOR_CENTER_CLOSE اولویت دارد |
 | T46 | ارزیابی UNSEEN با L ناکافی و مرکز OPEN معتبر | INSUFFICIENT_HISTORY بر WAITING_FOR_CENTER_CLOSE اولویت دارد |
 | T47 | ارزیابی UNSEEN با L کافی، مرکز CLOSED و شاهد راست ناقض | PIVOT_REJECTED → NO_PIVOT از مسیر M42؛ generation همان event ایجاد و خاتمه می‌یابد |
-| T48 | ارزیابی UNSEEN با R شاهد کامل و بدون تناقض از قبل موجود در snapshot منبع | M04 ابتدا فقط مرحله آغازین CANDIDATE را ثبت کند؛ سپس M10 نخستین شاهد راست را به PENDING پردازش کند و M14 پس از پردازش تکمیل R، CONFIRMED را ثبت کند؛ سه append ترتیبی و بدون ادعای نبود داده راست در منبع |
+| T48 | ارزیابی UNSEEN با R=2 شاهد کامل و بدون تناقض از قبل موجود در snapshot منبع | M04 ابتدا فقط مرحله آغازین CANDIDATE را ثبت کند؛ M10 نخستین شاهد راست را پردازش کند و چون فقط 1 از 2 شاهد تکمیل شده، PENDING بسازد؛ M14 پس از پردازش شاهد دوم، CONFIRMED را ثبت کند؛ سه append ترتیبی و بدون ادعای نبود داده راست در منبع |
 | T49 | ثبت audit-only در UNSEEN | stream_sequence افزایش، state_version صفر و generation_id تهی باقی بماند |
 | T50 | audit-only و سپس رویداد state-changing | event دوم به previous_event_id audit وصل شود؛ expected sequence افزایش یابد و state_version فقط در رویداد دوم تغییر کند |
 | T51 | crash قبل از commit Event Store | نه event و نه stream_head تغییر کند؛ retry یک append موفق داشته باشد |
