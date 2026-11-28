@@ -318,7 +318,7 @@ event_id = idempotency_key
 - شناسه‌های revision سراسری یا محلی می‌توانند در envelope ممیزی/provenance نگهداری شوند، اما به‌خودی‌خود جزء `canonical_event_identity` نیستند. اگر metadata نسخه‌دار واقعاً بر معنای محاسبه اثر دارد (برای مثال نسخه مشخصات نماد یا قواعد quality)، خودِ مقدار/نسخه مؤثر آن باید در `effective_window_fingerprint` بیاید؛ نه شناسه revision تصادفی یا سراسری؛
 - **قواعد همسایگی و Gap:** برای HISTORICAL_INSERT/DELETION/CORRECTION، توالی canonical قدیم و جدید با bar-key و slotهای مورد انتظار تعریف‌شده در HIST-002 diff می‌شود. همه Pivotهایی که عضویت هر L/R neighbor slot، predecessor/successor، adjacency edge یا classification یک Gap آن‌ها تغییر کرده reevaluate می‌شوند. تغییر کندل خارج از این مجموعه، حتی با تغییر data_revision_id سراسری، fingerprint را عوض نمی‌کند. یک Gap با slotها، مرزها و status محلی یکسان در دو revision سراسری مختلف fingerprint یکسان دارد. Gap unresolved، Gap رفع‌شده و تعطیلی مجاز وضعیت‌های معنایی جدا هستند؛ تشخیص تقویم/تعطیلی و مهلت expected bar تا تصویب HIST-002 در BASE-001 عددگذاری یا فرض نمی‌شود.
 - `previous_state_version` و `previous_transition_id`/نسل انتقال، برای اتصال رویداد به وضعیت علّی قبلی و تمایز تأیید مجدد واقعی پس از invalidation؛
-- شناسه/نسل ارزیابی فقط در صورتی که deterministic و تابع ورودی مؤثر و وضعیت قبلی باشد؛ شناسه اجرای تصادفی یا شمارنده محلی process ممنوع است.
+- `generation_id` در event identity فقط پس از محاسبه قطعی طبق بخش 6.2.2 درج می‌شود: برای رویداد آغازگر، ابتدا `triggering_transition_identity` و سپس `generation_id` ساخته می‌شوند؛ برای نسل فعال، همان `active_generation_id` جاری درج می‌شود؛ برای audit-only در UNSEEN مقدار آن تهی است. `generation_id` هرگز داخل triggering_transition_identity قرار نمی‌گیرد. شناسه/نسل ارزیابی دیگر فقط در صورتی مجاز است که deterministic و تابع ورودی مؤثر و وضعیت قبلی باشد؛ شناسه اجرای تصادفی یا شمارنده محلی process ممنوع است.
 
 **مواردی که نباید وارد کلید شوند:** زمان اجرای process، زمان retry، زمان دریافت مجدد یک پاسخ یکسان، شناسه تصادفی اجرا، PID، زمان دیواری ثبت‌شده توسط ماشین و ترتیب رسیدن threadها. این موارد باعث می‌شوند replay یک ورودی یکسان کلید تازه تولید کند. زمان‌های مشاهده و ثبت همچنان می‌توانند در payload ممیزی ثبت شوند، اما هویت رویداد را تعیین نمی‌کنند.
 
@@ -346,7 +346,7 @@ event_id = idempotency_key
 | M16 | PENDING_CONFIRMATION | PIVOT_EVALUATION_BLOCKED | BLOCKED_DATA | یک Gap داخلی unresolved در R slot موردنیاز آشکار شده؛ quality و ترتیب سایر داده‌ها معتبرند |
 | M17 | PENDING_CONFIRMATION | PIVOT_HISTORY_INSUFFICIENT | INSUFFICIENT_HISTORY | اصلاح/حذف تاریخی تاریخچه چپ را ناکافی کرده است |
 | M18 | WAITING_FOR_CENTER_CLOSE | PIVOT_CANDIDATE_OBSERVED | CANDIDATE | مرکز CLOSED و نهایی/معتبر؛ هیچ کندل سمت راست هنوز مشاهده نشده است |
-| M19 | WAITING_FOR_CENTER_CLOSE | PIVOT_CONFIRMATION_PENDING | PENDING_CONFIRMATION | مرکز CLOSED/معتبر و شاهد راست ناقص ولی بدون تناقض است |
+| M19 | WAITING_FOR_CENTER_CLOSE | PIVOT_CONFIRMATION_PENDING | PENDING_CONFIRMATION | مرکز CLOSED/معتبر است؛ دست‌کم یک کندل سمت راست مشاهده شده اما R شاهد بسته/معتبر کامل نیست و تناقضی وجود ندارد |
 | M20 | WAITING_FOR_CENTER_CLOSE | PIVOT_EVALUATION_BLOCKED | BLOCKED_DATA | پس از بسته‌شدن مرکز، فقط quality نهایی OHLC نامعتبر است؛ Gap و ترتیب معتبرند |
 | M21 | WAITING_FOR_CENTER_CLOSE | PIVOT_HISTORY_INSUFFICIENT | INSUFFICIENT_HISTORY | اصلاح/حذف تاریخی پس از ورود به WAITING، L شاهد چپ را در مرز تاریخچه ناکافی کرده؛ quality معتبر و Gap داخلی وجود ندارد |
 | M22 | WAITING_FOR_CENTER_CLOSE | PIVOT_REJECTED | NO_PIVOT | پس از بسته‌شدن و اعتبارسنجی، هندسه شرط را نقض می‌کند |
