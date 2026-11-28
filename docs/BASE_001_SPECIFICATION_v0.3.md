@@ -510,8 +510,8 @@ quality نامعتبر یا Gap هرگز با برچسب کمبود history یا
 - **T158 — نمونه‌های ماتریس انتقال:** `PENDING_CONFIRMATION → PIVOT_INVALIDATED` و `CANDIDATE → PIVOT_CONFIRMED` رد شوند؛ این دو نمونه به‌تنهایی جایگزین آزمون جامع guard نیستند.
 - **T169 — exhaustive transition guard:** دامنه نسخه‌دارِ تمام stateها و event_typeهای تعریف‌شده در M01–M45 ساخته و کل حاصل‌ضرب دکارتی آن‌ها enumerate شود. برای انتقال‌های معمولی، فقط سه‌تایی `(from_state, event_type, to_state)` که دقیقاً با یک ردیف ماتریس منطبق است و تمام guardهای آن برقرارند مجاز است. دو ردیف ویژه باید با semantics مستقل مدل شوند: (الف) M39 با `to_state=SUCCESSOR_PIVOT` فقط وقتی مجاز است که successor دارای `pivot_id` مستقل و رابطه supersedes صریح باشد؛ وضعیت successor یک stream جداست و وضعیت Pivot مبدأ به SUPERSEDED می‌رود. (ب) M40 با `to_state=SAME_STATE` فقط یک رویداد audit-only می‌پذیرد، `stream_sequence` را یک واحد افزایش می‌دهد و `state_version` و `current_state` را ثابت نگه می‌دارد. همه ترکیب‌های ناموجود، مبهم/چندتطبیقی، state/event ناشناخته و guardهای generation/fingerprint ناسازگار باید رد شوند. برای هر رد، Event Log، stream_head، stream_sequence، state_version، generation association و projection بدون تغییر بمانند. آزمون مثبت باید تمام ردیف‌های M01–M45 را پوشش دهد؛ M39 برای تک‌تک وضعیت‌های مبدأ مجاز و M40 برای UNSEEN و تمام وضعیت‌های فهرست‌شده در ماتریس جداگانه اجرا شوند.
 
-- **T170 — Unicode NFC value:** مقدار ورودی با توالی decomposed برابر cafe\\u0301 و مقدار composed برابر café باید به canonical value یکسان و bytes/hash یکسان برسند؛ raw source برای audit جداگانه حفظ شود.
-- **T171 — Unicode key collision:** object دارای دو کلید متمایز در ورودی خام، é و e\\u0301، پس از NFC به یک کلید می‌رسد؛ کل object پیش از serialization/hash رد شود و هیچ قاعده last-write-wins مجاز نیست.
+- **T170 — Unicode NFC value:** مقدار ورودی با توالی decomposed برابر cafe\u0301 و مقدار composed برابر café باید به canonical value یکسان و bytes/hash یکسان برسند؛ raw source برای audit جداگانه حفظ شود.
+- **T171 — Unicode key collision:** object دارای دو کلید متمایز در ورودی خام، é و e\u0301، پس از NFC به یک کلید می‌رسد؛ کل object پیش از serialization/hash رد شود و هیچ قاعده last-write-wins مجاز نیست.
 - **T172 — Decimal negative zero/equivalence:** ورودی‌های Decimal متنی -0، -0.000 و 0.000 باید به رشته canonical "0" برسند؛ binary float در هیچ مرحله پذیرفته نشود.
 - **T173 — signed int64 boundaries:** مقادیر -9223372036854775808 و 9223372036854775807 به‌صورت JSON integer مجاز و byte-exact باشند؛ یک واحد خارج از هر مرز باید طبق schema به رشته decimal تبدیل شود یا رد شود، نه اینکه به JSON number گرد شود.
 - **T174 — timestamp normalization fixture:** دو timestamp هم‌ارز 2026-11-28T15:34:56.123456+03:00 و 2026-11-28T12:34:56.123456Z در fixture پروفایل microsecond به یک نمایش UTC یکسان برسند. این fixture فقط رفتار تبدیل timezone و precision مشخص همین نمونه را می‌آزماید و به‌تنهایی precision نهایی داده بازار را که به DATA-001 وابسته است تصویب نمی‌کند.
@@ -839,7 +839,7 @@ T146 باید canonical JSON، canonical bytes/Hex و SHA-256 را مستقل as
 تمام SHAهای این بخش با prefix باینری مشترک UTF-8 برابر BASE001:GOLDEN_FIXTURE:v1 به‌علاوه یک NUL محاسبه شده‌اند. JSONها بدون whitespace و با UTF-8 هستند. این بردارها expected مستقل‌اند؛ implementation نباید expected را در زمان آزمون از همان serializer مورد آزمون تولید کند.
 
 **V1 — Unicode NFC value**
-- ورودی label: cafe\\u0301 (decomposed)
+- ورودی label: cafe\u0301 (decomposed)
 - Expected JSON: {"canonicalization_schema":"BASE001-CJ-1","label":"café"}
 - Expected bytes hex: 7b2263616e6f6e6963616c697a6174696f6e5f736368656d61223a22424153453030312d434a2d31222c226c6162656c223a22636166c3a9227d
 - Expected SHA-256: 3bd284a2722f5a0e129a2e1d86ddeb01f0d02ca5345dac21c7b214fcc0bf4263
@@ -881,7 +881,7 @@ T146 باید canonical JSON، canonical bytes/Hex و SHA-256 را مستقل as
 برای V1 تا V7، آزمون باید هر سه مورد JSON/bytes/hash را دقیقاً با expected بالا مقایسه کند. V1 باید از ورودی decomposed به خروجی composed برسد؛ V2 باید هر سه ورودی را به یک بردار برساند؛ V3/V4 مرز integer و نوع رشته را رعایت کنند؛ V5 فقط معادل‌بودن timezoneها را در پروفایل microsecond ثابت کند؛ V6 escapeها را byte-for-byte بسنجد؛ V7 مستقل از ترتیب iteration ورودی مرتب شود. این بردارها تصمیمی درباره precision نهایی timestampهای بازار یا سیاست Tick ایجاد نمی‌کنند.
 
 **بردارهای رد بدون digest:**
-- **R1 — NFC key collision:** object با کلیدهای خام é و e\\u0301 پس از NFC دارای کلید تکراری است؛ ورودی باید پیش از canonical JSON و hash رد شود.
+- **R1 — NFC key collision:** object با کلیدهای خام é و e\u0301 پس از NFC دارای کلید تکراری است؛ ورودی باید پیش از canonical JSON و hash رد شود.
 - **R2 — duplicate set member:** مجموعه‌ای که دو عضو آن پس از canonicalization یکسان‌اند باید پیش از hash رد شود؛ حذف عضو تکراری مجاز نیست.
 
 - **T148 — تکمیل generation بازشده:** پس از M30 و تکمیل R شاهد، PIVOT_RECONFIRMED از PENDING_CONFIRMATION به CONFIRMED در همان generation پذیرفته شود؛ generation_no افزایش اضافی نداشته باشد و invalidates_generation_id به نسل قبلی متصل بماند.
