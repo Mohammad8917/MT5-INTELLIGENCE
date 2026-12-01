@@ -357,7 +357,7 @@
 
 - شمارش‌ها رشته صحیح ده‌دهی نامنفی هستند تا در مصرف‌کننده‌های مختلف از دقت integer کاسته نشود؛ اگر تعداد درخواستی برای عملیات قابل تعریف نیست، `requested_count=null` مجاز است.
 - `source_received_count` تعداد رکوردهای خام برگشتی از منبع، `published_count` تعداد DATAهای معتبر منتشرشده، `rejected_count` تعداد رکوردهای نامعتبر ردشده و `filtered_count` تعداد رکوردهای کنارگذاشته‌شده طبق قاعده صریح است. در صورت وجود همه مقادیر، باید رابطه `source_received_count = published_count + rejected_count + filtered_count` برقرار باشد؛ هر اختلاف باید با شمارنده/دلیل جداگانه توضیح داده شود و حذف بی‌ردپا ممنوع است.
-- `completeness` یکی از COMPLETE، PARTIAL یا UNKNOWN است. SUCCESS فقط با COMPLETE؛ NO_DATA فقط با COMPLETE و صفر بودن source_received_count/published_count/rejected_count/filtered_count؛ PARTIAL با شواهد ناقص‌بودن یا وجود رد/فیلتر؛ UNKNOWN وقتی شواهد برای تعیین کامل‌بودن کافی نیستند. ERROR فقط وقتی مجاز است که عملیات شکست خورده و هیچ DATA معتبر منتشر نشده باشد.
+- `completeness` یکی از COMPLETE، PARTIAL یا UNKNOWN است. SUCCESS فقط با COMPLETE، حداقل یک DATA منتشرشده و صفر بودن rejected_count مجاز است؛ filtered_count فقط وقتی با SUCCESS سازگار است که فیلتر صریحاً جزو درخواست/سیاست مصوب باشد و پوشش درخواستی را کم نکند. NO_DATA فقط با COMPLETE و صفر بودن source_received_count، published_count، rejected_count و filtered_count مجاز است. PARTIAL مستلزم حداقل یک DATA منتشرشده و شواهد ناقص‌بودن دامنه، وجود رکورد ردشده یا فیلتر خارج از محدوده درخواست است. UNKNOWN وقتی شواهد برای تعیین کامل‌بودن کافی نیستند. ERROR وقتی مجاز است که عملیات شکست خورده و هیچ DATA معتبر منتشر نشده باشد؛ از جمله وقتی همه رکوردهای برگشتی نامعتبر بوده‌اند.
 - در عملیات range-based، requested_count ممکن است null باشد؛ نبود تعداد مورد انتظار به‌تنهایی اثبات کامل‌بودن نیست. معیار تشخیص پایان/صفحه بعد/محدودیت منبع در HIST-001 و کیفیت/کفایت در HIST-002 تعیین می‌شود.
 - هر RESULT دقیقاً یک بار پایان منطقی همان درخواست را اعلام می‌کند. اگر اتصال پیش از RESULT قطع شود، مصرف‌کننده باید عملیات را ناقص/نامعلوم تلقی کند؛ نبود RESULT هرگز به‌عنوان SUCCESS تفسیر نمی‌شود. retry و recovery در سطح transport به IPC-001 مربوط است.
 - نتیجه PARTIAL یا UNKNOWN نباید در مصرف‌کننده به SUCCESS ارتقا یابد و نباید به‌عنوان تاریخچه کامل وارد تحلیل قطعی شود.
@@ -515,7 +515,7 @@
 | DATA-T20 | out-of-order and correction | داده دیررس/اصلاحی بی‌صدا حذف یا overwrite نشود؛ به HIST-002 ارجاع داده شود |
 | DATA-T21 | schema compatibility | نسخه MAJOR ناشناخته رد؛ رفتار MINOR/PATCH فقط مطابق سیاست مصوب |
 | DATA-T22 | unknown fields | فیلد ناشناخته مطابق سیاست صریح schema رفتار کند؛ نه تفسیر خاموش |
-| DATA-T23 | envelope invariants | ترکیب status/message_type/payload/error طبق قواعد بخش ۱ اعتبارسنجی شود |
+| DATA-T23 | envelope invariants | ترکیب message_kind/message_type/request/status/payload/operation_result/error طبق قواعد بخش ۱ اعتبارسنجی شود |
 | DATA-T24 | secrets redaction | secret و اطلاعات حساب در پیام، خطا و log ظاهر نشوند |
 | DATA-T25 | source evidence | داده خام API، metadata، خروجی canonical و اختلاف‌ها برای fixture واقعی قابل بازبینی باشند |
 | DATA-T26 | request/data/result envelope | REQUEST فقط request؛ DATA فقط یک رکورد و status=SUCCESS؛ RESULT فقط operation_result و وضعیت پایانی دارد |
@@ -530,6 +530,9 @@
 | DATA-T35 | no-data versus failure | NO_DATA فقط برای عملیات کامل با صفر رکورد؛ شکست فنی بدون داده ERROR باشد |
 | DATA-T36 | partial history | خروجی محدود/ناقص یا دارای رکورد ردشده هرگز به SUCCESS ارتقا نیابد |
 | DATA-T37 | result ordering | بعد از RESULT پایانی هیچ DATA دیگری برای همان correlation_id پذیرفته نشود |
+| DATA-T38 | success with filtering | SUCCESS فقط با completeness کامل و بدون rejected record؛ فیلتر مجاز باید صریح و پوشش درخواست را حفظ کند |
+| DATA-T39 | all records rejected | اگر هیچ DATA معتبر منتشر نشود و رکوردهای منبع رد شوند، نتیجه ERROR با شمارش ردها باشد، نه NO_DATA |
+| DATA-T40 | unknown completeness | وقتی کامل‌بودن قابل اثبات نیست، RESULT=UNKNOWN صادر شود و مصرف‌کننده آن را SUCCESS نکند |
 
 **شواهد واقعی لازم:** روی همان محیط ENV-001، برای نماد واقعی آزموده‌شده XAUUSD. و نسخه‌های ثبت‌شده ترمینال/پکیج، نمونه خام `symbol_info`، `symbol_info_tick`، `copy_rates_from_pos` و `copy_ticks_range` در صورت دسترسی، سپس خروجی canonical متناظر ذخیره شود. این آزمایش فقط خواندنی است و نباید سفارش یا تغییر Market Watch انجام دهد. برای هر نمونه، زمان UTC، نسخه API/ترمینال، نام دقیق نماد، metadata، تعداد درخواستی/دریافتی و محدودیت‌های منبع ثبت شود. Probe قبلی به‌تنهایی اثبات این قرارداد کامل نیست؛ فیلدهایی که در خروجی قبلی ثبت نشده‌اند باید در اجرای کنترل‌شده جداگانه اندازه‌گیری شوند.
 
@@ -543,7 +546,7 @@
 - **SEC-001:** redaction، حفاظت اطلاعات حساب و سیاست log.
 - **IPC-001:** انتقال، framing، timeout، retry در سطح transport و تضمین تحویل؛ DATA-001 این موارد را تعیین نمی‌کند.
 
-**مواردی که برای بستن DATA-001 هنوز باید تصویب/اثبات شوند:** schema ماشین‌خوان و قواعد فیلدهای ناشناخته؛ فهرست نهایی enum و error code؛ شناسه و دامنه message_id/sequence؛ سیاست دقیق timestamp مشکوک و clock skew؛ تعریف عملیاتی quote stale؛ جدول constants مربوط به flags برای نسخه پکیج؛ اثبات واحد spread تاریخی؛ سازوکار اتصال metadata snapshot؛ fixtureهای واقعی و نتایج تمام آزمون‌های پذیرش. تا تکمیل این موارد و بازبینی شواهد، DATA-001 و Gate 0A باز می‌مانند.
+**مواردی که برای بستن DATA-001 هنوز باید تصویب/اثبات شوند:** schema ماشین‌خوان و قواعد فیلدهای ناشناخته؛ فهرست نهایی enum و error code؛ قالب و قیود نهایی operation/parameters و operation_result؛ شناسه و دامنه message_id/sequence؛ سیاست دقیق timestamp مشکوک و clock skew؛ تعریف عملیاتی quote stale؛ جدول constants مربوط به flags برای نسخه پکیج؛ اثبات واحد spread تاریخی؛ سازوکار اتصال metadata snapshot؛ fixtureهای واقعی و نتایج تمام آزمون‌های پذیرش. تا تکمیل این موارد و بازبینی شواهد، DATA-001 و Gate 0A باز می‌مانند.
 
 #### SYM-001 — پیش‌نویس کشف نماد و metadata
 
