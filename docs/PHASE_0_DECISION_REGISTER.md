@@ -160,15 +160,13 @@
 ```json
 {
   "schema_version": "1.0.0",
-  "message_id": "uuid-data",
+  "message_id": "unique-message-id",
   "correlation_id": null,
-  "message_kind": "DATA",
-  "message_type": "CANDLE",
   "sequence": null,
+  "message_type": "CANDLE",
   "source": {
     "platform": "MetaTrader5",
     "broker": "broker-name",
-    "server": "broker-server-name",
     "symbol": "XAUUSD."
   },
   "received_at_utc": "2026-12-01T12:00:01.000Z",
@@ -178,9 +176,9 @@
 }
 ```
 
-- `message_type` یکی از `CANDLE` یا `TICK` است و `message_kind` نقش پیام را بین `REQUEST`، `DATA` و `RESULT` جدا می‌کند. خطا و نتیجه نهایی عملیات در `RESULT` ثبت می‌شوند؛ خطای یک رکورد نباید با وضعیت موفقیت رکورد دیگر مخلوط شود.
-- `status` فقط در `RESULT` استفاده می‌شود و مقادیر پیشنهادی آن `SUCCESS`، `NO_DATA`، `PARTIAL`، `UNKNOWN` و `ERROR` است. هر `DATA` دقیقاً یک رکورد معتبر و `status=SUCCESS` دارد؛ `REQUEST` status ندارد. NO_DATA فقط نتیجه کاملِ بدون رکورد است؛ PARTIAL و UNKNOWN هرگز موفقیت کامل محسوب نمی‌شوند؛ ERROR نتیجه شکست عملیات است.
-- `message_id` برای هر Envelope یکتا است. REQUEST با correlation_id تهی ارسال می‌شود؛ DATAهای پاسخ و RESULT پایانی correlation_id برابر message_id درخواست دارند؛ DATA رویدادی correlation_id تهی دارد. sequence فقط با دامنه و reset تضمین‌شده ثبت می‌شود و نباید ساختگی تولید شود.
+- `message_type` در این پیش‌نویس یکی از `CANDLE` یا `TICK` است؛ خطا با `status=ERROR` نمایش داده می‌شود و نوع داده بازار جداگانه باقی می‌ماند.
+- `status` پیشنهادی: `SUCCESS`، `NO_DATA` یا `ERROR`. در حالت SUCCESS، payload داده معتبر دارد؛ در NO_DATA داده‌ای ارائه نمی‌شود و این وضعیت به‌تنهایی خطا نیست؛ در ERROR، شیء error با کد قابل شناسایی الزامی است.
+- `message_id` الزامی و یکتا است. `correlation_id` برای پیام‌های مرتبط با درخواست استفاده می‌شود و برای رویدادهای بدون درخواست می‌تواند null باشد. `sequence` فقط وقتی منبع آن را ارائه می‌کند ثبت می‌شود و نباید به‌صورت ساختگی تولید شود.
 - زمان دریافت در `received_at_utc` ثبت می‌شود. زمان بازار در payload و با معنای مشخص هر نوع داده ثبت می‌شود؛ همه timestampهای canonical باید UTC و دارای نشانگر timezone صریح (ترجیحاً Z) باشند. زمان سرور بروکر یا timezone جلسه معاملاتی نباید با UTC اشتباه گرفته شود.
 
 **پیش‌نویس payload کندل:**
@@ -189,21 +187,13 @@
 {
   "timeframe": "M15",
   "bar": {
-    "open_time": {
-      "unix_seconds": 1796125500,
-      "iso8601_utc": "2026-12-01T11:45:00Z",
-      "precision": "SECOND"
-    },
-    "open": "3658.100",
-    "high": "3662.500",
-    "low": "3656.200",
-    "close": "3661.300",
-    "tick_volume": "1250",
-    "spread_source": {
-      "value": "25",
-      "source_field": "MqlRates.spread",
-      "unit": "SOURCE_NATIVE_UNCONFIRMED"
-    },
+    "open_time_utc": "2026-12-01T11:45:00.000Z",
+    "open": 3658.100,
+    "high": 3662.500,
+    "low": 3656.200,
+    "close": 3661.300,
+    "tick_volume": 1250,
+    "spread": 25,
     "real_volume": null
   },
   "bar_status": "CLOSED",
@@ -216,28 +206,12 @@
 ```json
 {
   "tick": {
-    "time": 1796126400,
-    "time_msc": 1796126400125,
     "timestamp_utc": "2026-12-01T12:00:00.125Z",
-    "precision": "MILLISECOND",
-    "bid": "3658.280",
-    "ask": "3658.530",
-    "last": "0",
-    "volume": "0",
-    "volume_real": "0",
-    "field_availability": {
-      "last": "UNKNOWN",
-      "volume": "UNKNOWN",
-      "volume_real": "UNKNOWN"
-    },
-    "field_change": {
-      "bid": "CHANGED_IN_EVENT",
-      "ask": "CHANGED_IN_EVENT",
-      "last": "UNKNOWN",
-      "volume": "UNKNOWN",
-      "volume_real": "UNKNOWN"
-    },
-    "flags": 6
+    "bid": 3658.280,
+    "ask": 3658.530,
+    "last": null,
+    "volume": null,
+    "volume_real": null
   }
 }
 ```
@@ -249,13 +223,13 @@
 - فیلدهای حجم و spread، در صورت ارائه، باید از نظر نوع و دامنه معتبر باشند. مقدار ناموجود نباید با صفر جایگزین شود؛ صفر واقعی نیز نباید به‌عنوان علامت نبود مقدار تفسیر شود.
 - محدودیت مثبت‌بودن عمومی قیمت در این قرارداد اعمال نمی‌شود؛ چنین محدودیتی بدون تصمیم مختص ابزار مالی مجاز نیست.
 - وضعیت کندل یکی از OPEN، CLOSED یا UNKNOWN باشد. شواهد پیشنهادی: NEXT_BAR_OBSERVED، PROVIDER_CONFIRMED، TIME_ELAPSED_ONLY یا UNKNOWN. گذشت زمان به‌تنهایی اثبات بسته‌شدن نیست؛ OPEN و UNKNOWN نباید به‌عنوان کندل بسته و قطعی وارد تصمیم تحلیل شوند.
-- `digits`، `point` و `trade_tick_size` از metadata نماد گرفته می‌شوند؛ point و tick size دو مفهوم جدا هستند. پیشنهاد wire format قیمت، رشته ده‌دهی و محاسبات canonical با Decimal است؛ تبدیل از float منبع باید round-trip-safe و بدون ادعای بازیابی رقم ده‌دهی اصلی بروکر باشد. تصویب نهایی و جزئیات schema همچنان باز است.
+- `digits`، `point` و `trade_tick_size` از metadata نماد گرفته می‌شوند؛ point و tick size دو مفهوم جدا هستند. قیمت نباید بدون قاعده مصوب گرد شود. نوع دقیق نمایش قیمت در wire format و سیاست تبدیل/محاسبه Decimal هنوز نیازمند تصمیم نهایی است.
 - نسخه پیشنهادی `schema_version` از الگوی MAJOR.MINOR.PATCH پیروی می‌کند. تغییر ناسازگار، MAJOR را افزایش می‌دهد؛ افزودن سازگار، MINOR؛ اصلاح بدون تغییر قرارداد، PATCH. نسخه MAJOR ناشناخته نباید پذیرفته شود. سیاست دقیق پذیرش فیلدهای افزوده در نسخه‌های سازگار باید در schema نهایی صریح شود.
 - شیء error پیشنهادی باید حداقل code، message و retryable داشته باشد؛ details در صورت نیاز و بدون secret مجاز است. رمز، token، اطلاعات احراز هویت و stack trace حاوی داده حساس نباید در پیام یا لاگ افشا شوند.
 
 **آزمون‌های پذیرش موردنیاز پیش از بستن DATA-001:**
 
-- REQUEST، DATA و RESULT معتبر؛ تطبیق correlation_id و جریان صفر/چند DATA به‌همراه RESULT پایانی؛ آزمون statusهای SUCCESS / NO_DATA / PARTIAL / UNKNOWN / ERROR.
+- پیام معتبر CANDLE و TICK و هر سه وضعیت SUCCESS / NO_DATA / ERROR.
 - فیلد الزامی مفقود، نوع نادرست، timestamp بدون timezone، timestamp تکراری یا نامرتب در جریان داده.
 - نماد ناشناخته، timeframe پشتیبانی‌نشده، OHLC ناسازگار، مقدار عددی غیر finite، حجم نامعتبر.
 - کندل OPEN، CLOSED و UNKNOWN و شواهد ناکافی برای بسته‌شدن.
@@ -263,290 +237,7 @@
 - round-trip encode/decode و حفظ دقیق مقدارهای قیمت/زمان در قالب نهایی.
 - اثبات اینکه داده نامعتبر یا ناقص بی‌صدا اصلاح، جایگزین یا به داده معتبر تبدیل نمی‌شود.
 
-**موارد باز DATA-001:** schema ماشین‌خوان و قواعد فیلدهای ناشناخته؛ تصویب نهایی decimal-string برای قیمت و integer-string برای شمارنده‌ها و جزئیات تبدیل Decimal؛ enumها و error codeهای نهایی؛ operation/parameters و قواعد کامل operation_result؛ سیاست timestamp مشکوک و stale؛ availability و flags برای نمادها/نسخه‌های واقعی؛ spread تاریخی و اتصال metadata؛ fixtureها و نتایج آزمون. این پیش‌نویس پیشنهادهای دقیق‌تری ارائه می‌کند، اما هیچ‌یک از موارد باز را به‌تنهایی نهایی یا تأییدشده نمی‌کند.
-
-
-##### تکمیل طراحی DATA-001 — قرارداد دقیق زمان، قیمت، تیک، وضعیت کندل و انتقال
-
-**وضعیت این تکمیل:** پیشنهاد فنی برای بازبینی؛ DATA-001 همچنان OPEN است. این متن قرارداد نهایی یا مجوز پیاده‌سازی Phase 1 نیست. انتخاب‌های وابسته به SYM-001، HIST-001، HIST-002، BASE-004 و SEC-001 باید در همان تصمیم‌ها تثبیت شوند و از این بخش برداشت ضمنی نشوند.
-
-###### ۱. مرز مسئولیت و واحد پیام
-
-1. DATA-001 قالب canonical هر دو سوی تبادل را تعریف می‌کند: پیام درخواست و پیام داده/پاسخ. انتخاب IPC، framing، transport، تضمین تحویل، timeout اجرایی، cancellation، reconnect و بازیابی اتصال در DATA-001 انجام نمی‌شود و به IPC-001 ارجاع دارد؛ این جداسازی به معنی حذف قرارداد درخواست/پاسخ نیست.
-2. هر Envelope دقیقاً یک پیام دارد. `message_kind` یکی از REQUEST، DATA یا RESULT است و `message_type` نوع داده مورد درخواست/حمل‌شده، یعنی CANDLE یا TICK، را مشخص می‌کند. هر رکورد بازار در DATA مستقل است؛ اگر API چند رکورد برگرداند، هر رکورد پس از اعتبارسنجی به DATA Envelope مستقل تبدیل می‌شود. batching در لایه انتقال است و معنای رکورد را تغییر نمی‌دهد.
-3. در REQUEST، شیء `request` الزامی و شامل `operation` و `parameters` است؛ `status`، `payload`، `operation_result` و `error` وجود ندارند. شکل و قیود parameters هر عملیات باید در تصمیم مالک آن عملیات (برای دریافت کندل/تیک، HIST-001 و TF-001) تعریف شوند؛ DATA-001 نام API یا روش بازیابی تاریخچه را انتخاب نمی‌کند.
-4. در DATA، هر Envelope دقیقاً یک رکورد معتبر CANDLE یا TICK را در `payload` حمل می‌کند؛ `status=SUCCESS` و `error=null` الزامی است. DATA می‌تواند پاسخ داده‌ای یک REQUEST (با correlation_id برابر message_id درخواست) یا رویداد مستقل (correlation_id تهی) باشد. DATA به‌تنهایی پایان موفق/کامل عملیات چندرکوردی را اثبات نمی‌کند.
-5. در RESULT، `operation_result` الزامی و `payload` و `request` وجود ندارند. status یکی از SUCCESS، NO_DATA، PARTIAL، UNKNOWN یا ERROR است؛ error برای PARTIAL، UNKNOWN و ERROR الزامی و برای SUCCESS/NO_DATA تهی است. RESULT پاسخ پایانی یک REQUEST است و correlation_id آن باید برابر message_id درخواست باشد. NO_DATA یعنی عملیات کامل شده ولی رکوردی تولید نشده؛ PARTIAL یعنی بخشی از خروجی معتبر است اما دامنه درخواست کامل نشده یا رکوردی رد/فیلتر شده؛ UNKNOWN یعنی کامل‌بودن دامنه با شواهد موجود قابل اثبات نیست؛ ERROR یعنی عملیات بدون خروجی معتبر قابل استفاده شکست خورده است.
-6. جریان پاسخ به REQUEST شامل صفر یا چند DATA و دقیقاً یک RESULT پایانی است. برای خروجی تک‌رکوردی نیز RESULT پایانی لازم است. SUCCESS فقط وقتی مجاز است که completeness برابر COMPLETE و شمارش/حسابداری رکوردها سازگار باشد؛ NO_DATA فقط با صفر رکورد منبع و صفر رکورد منتشرشده/ردشده؛ PARTIAL فقط با شواهد خروجی ناقص یا رد/فیلتر؛ UNKNOWN وقتی completeness قابل اثبات نیست؛ ERROR وقتی هیچ DATA معتبر منتشر نشده و عملیات شکست خورده است. جزئیات تعیین کامل‌بودن تاریخچه و صفحه‌بندی متعلق به HIST-001/HIST-002 است.
-7. `message_id` برای هر Envelope یکتا است. REQUEST باید correlation_id تهی داشته باشد؛ DATA پاسخ به درخواست باید correlation_id برابر message_id همان REQUEST داشته باشد؛ DATA رویدادی/انتشاری correlation_id تهی دارد؛ RESULT پاسخ پایانی correlation_id اجباری برابر درخواست دارد. retry همان Envelope باید همان message_id را حفظ کند. sequence فقط وقتی مقدار منبع/لایه بالاتر با دامنه، یکتایی و reset مشخص دارد ثبت می‌شود؛ تولید شمارنده ساختگی ممنوع است.
-8. `source` در REQUEST منبع بازارِ مورد درخواست و در DATA/RESULT منبع واقعی داده/عملیات است؛ platform، broker، server و symbol دقیق باید در صورت معلوم‌بودن ثبت شوند. هویت فرستنده/گیرنده transport و framing متعلق به IPC-001 است و نباید با هویت منبع بازار مخلوط شود.
-9. فیلدهای الزامی/ممنوع و قواعد شرطی هر message_kind باید در schema ماشین‌خوان نهایی مشخص شوند. فیلد ناشناخته نباید بی‌صدا به‌عنوان فیلد شناخته‌شده تفسیر شود؛ سیاست رد/نگهداری فیلد افزوده تا تصویب سازگاری نسخه باز است.
-
-###### ۱الف. شکل پیام REQUEST و تطبیق پاسخ
-
-نمونه زیر درخواست مفهومی دریافت کندل است؛ `operation` و `parameters` باید در تصمیم‌های مالک عملیات تعریف و اعتبارسنجی شوند. این نمونه هیچ API یا روش transport را انتخاب نمی‌کند.
-
-```json
-{
-  "schema_version": "1.0.0",
-  "message_id": "uuid-request",
-  "correlation_id": null,
-  "message_kind": "REQUEST",
-  "message_type": "CANDLE",
-  "sequence": null,
-  "source": {
-    "platform": "MetaTrader5",
-    "broker": "broker-name",
-    "server": "broker-server-name",
-    "symbol": "XAUUSD."
-  },
-  "request": {
-    "operation": "READ_CANDLES",
-    "parameters": {
-      "timeframe": "M15",
-      "start_time_utc": "2026-12-01T10:00:00Z",
-      "end_time_utc": "2026-12-01T12:00:00Z"
-    }
-  }
-}
-```
-
-- پس از درخواست، صفر یا چند DATA رکوردی با message_kind=DATA و correlation_id برابر message_id درخواست ارسال می‌شود؛ سپس دقیقاً یک RESULT پایانی با همان correlation_id ارسال می‌شود. message_id هر DATA و RESULT مستقل و یکتا است.
-- DATA فقط یک رکورد معتبر دارد و status=SUCCESS است؛ این status فقط اعتبار همان رکورد را نشان می‌دهد، نه تکمیل کل درخواست.
-- RESULT دارای operation_result است و وضعیت نهایی عملیات را اعلام می‌کند: SUCCESS، NO_DATA، PARTIAL، UNKNOWN یا ERROR. پیام RESULT پایانی است و بعد از آن DATA دیگری برای همان درخواست مجاز نیست.
-- DATA بدون correlation_id فقط برای رویداد/انتشار مستقل مجاز است؛ RESULT بدون correlation_id ممنوع است. correlation_id نباید با شناسه پیام، sequence یا شناسه رویداد بازار یکی فرض شود.
-- `received_at_utc` در DATA زمان دریافت داده از منبع بازار توسط گردآورنده canonical است، نه زمان دریافت IPC توسط مصرف‌کننده. زمان‌های دریافت/ارسال transport در لایه IPC و telemetry ثبت می‌شوند؛ این قرارداد آن‌ها را با زمان بازار مخلوط نمی‌کند.
-- برای REQUEST، زمان ایجاد/ارسال و deadline اجرایی در قرارداد transport/IPC ثبت می‌شود؛ زمان دریافت منبع بازار در پاسخ DATA ثبت می‌شود. اگر زمان ایجاد درخواست برای audit لازم باشد، فیلد `requested_at_utc` باید در schema نهایی تعریف شود و نباید از `received_at_utc` استنتاج شود.
-
-###### ۱ب. نتیجه پایانی عملیات و حسابداری کامل‌بودن
-
-برای درخواست‌هایی که ممکن است چند رکورد تولید کنند، DATAهای مستقل به‌تنهایی نشان نمی‌دهند که دریافت تمام شده یا داده‌ای از دست رفته است. بنابراین هر REQUEST باید با یک RESULT پایانی بسته شود.
-
-نمونه RESULT برای دریافت تاریخچه:
-
-```json
-{
-  "schema_version": "1.0.0",
-  "message_id": "uuid-result",
-  "correlation_id": "uuid-request",
-  "message_kind": "RESULT",
-  "message_type": "CANDLE",
-  "sequence": null,
-  "source": {
-    "platform": "MetaTrader5",
-    "broker": "broker-name",
-    "server": "broker-server-name",
-    "symbol": "XAUUSD."
-  },
-  "status": "PARTIAL",
-  "operation_result": {
-    "completeness": "PARTIAL",
-    "requested_count": "1000",
-    "source_received_count": "681",
-    "published_count": "681",
-    "rejected_count": "0",
-    "filtered_count": "0"
-  },
-  "error": {
-    "code": "HISTORY_LIMIT_OR_INCOMPLETE",
-    "message": "The requested result set was not fully established.",
-    "retryable": false
-  }
-}
-```
-
-- شمارش‌ها رشته صحیح ده‌دهی نامنفی هستند تا در مصرف‌کننده‌های مختلف از دقت integer کاسته نشود؛ اگر تعداد درخواستی برای عملیات قابل تعریف نیست، `requested_count=null` مجاز است.
-- `source_received_count` تعداد رکوردهای خام برگشتی از منبع، `published_count` تعداد DATAهای معتبر منتشرشده، `rejected_count` تعداد رکوردهای نامعتبر ردشده و `filtered_count` تعداد رکوردهای کنارگذاشته‌شده طبق قاعده صریح است. در صورت وجود همه مقادیر، باید رابطه `source_received_count = published_count + rejected_count + filtered_count` برقرار باشد؛ هر اختلاف باید با شمارنده/دلیل جداگانه توضیح داده شود و حذف بی‌ردپا ممنوع است.
-- `completeness` یکی از COMPLETE، PARTIAL یا UNKNOWN است. SUCCESS فقط با COMPLETE، حداقل یک DATA منتشرشده و صفر بودن rejected_count مجاز است؛ filtered_count فقط وقتی با SUCCESS سازگار است که فیلتر صریحاً جزو درخواست/سیاست مصوب باشد و پوشش درخواستی را کم نکند. NO_DATA فقط با COMPLETE و صفر بودن source_received_count، published_count، rejected_count و filtered_count مجاز است. PARTIAL مستلزم حداقل یک DATA منتشرشده و شواهد ناقص‌بودن دامنه، وجود رکورد ردشده یا فیلتر خارج از محدوده درخواست است. UNKNOWN وقتی شواهد برای تعیین کامل‌بودن کافی نیستند. ERROR وقتی مجاز است که عملیات شکست خورده و هیچ DATA معتبر منتشر نشده باشد؛ از جمله وقتی همه رکوردهای برگشتی نامعتبر بوده‌اند.
-- در عملیات range-based، requested_count ممکن است null باشد؛ نبود تعداد مورد انتظار به‌تنهایی اثبات کامل‌بودن نیست. معیار تشخیص پایان/صفحه بعد/محدودیت منبع در HIST-001 و کیفیت/کفایت در HIST-002 تعیین می‌شود.
-- هر RESULT دقیقاً یک بار پایان منطقی همان درخواست را اعلام می‌کند. اگر اتصال پیش از RESULT قطع شود، مصرف‌کننده باید عملیات را ناقص/نامعلوم تلقی کند؛ نبود RESULT هرگز به‌عنوان SUCCESS تفسیر نمی‌شود. retry و recovery در سطح transport به IPC-001 مربوط است.
-- نتیجه PARTIAL یا UNKNOWN نباید در مصرف‌کننده به SUCCESS ارتقا یابد و نباید به‌عنوان تاریخچه کامل وارد تحلیل قطعی شود.
-
-###### ۲. نمایش قیمت و جلوگیری از اتلاف دقت
-
-1. **پیشنهاد wire format:** تمام قیمت‌ها در JSON به‌صورت رشته ده‌دهی (decimal string) منتقل شوند، نه JSON number؛ مانند `"3658.280"`. مقدار null فقط برای داده‌ای مجاز است که واقعاً در منبع موجود نیست یا معنای عدم ارائه آن مستند شده است. رشته خالی، NaN، Infinity، -Infinity، جداکننده هزارگان و نمایش localeمحور ممنوع‌اند.
-2. در Python، رشته wire با `Decimal` parse می‌شود. محاسبات مالی/قیمتی در مسیر canonical نباید ناخواسته به float تبدیل شوند. اگر API منبع MT5 مقدار binary float تحویل دهد، تبدیل اولیه باید با روش مستند و round-trip-safe انجام شود؛ `repr(float_value)` می‌تواند نمایش ده‌دهی کوتاهِ بازسازنده همان float باشد، اما **رقم ده‌دهی اصلی بروکر را که API به‌صورت float تحویل نداده، بازسازی نمی‌کند**. این محدودیت باید در شواهد و مستندات صریح بماند.
-3. مقدار خام دریافتی، مقدار canonical ده‌دهی، مقدار نرمال‌شده روی شبکه tick و مقدار صرفاً نمایشی چهار مفهوم جدا هستند. هیچ‌کدام نباید بدون فیلد/برچسب جدا جای دیگری را بگیرد.
-4. digits، point و trade_tick_size metadata مستقل‌اند. digits تعداد رقم نمایش اعشاری، point واحد point نماد و trade_tick_size حداقل گام قیمت اعلام‌شده از سوی مشخصات نماد است؛ برابر فرض‌کردن point و tick size ممنوع است. منبع، زمان مشاهده و نسخه metadata باید قابل ردیابی باشد؛ مالک و schema نهایی metadata در SYM-001 است.
-5. اعتبارسنجی شبکه tick فقط وقتی ممکن است که trade_tick_size معتبر و metadata متناظر با همان نماد/زمان در دسترس باشد. قیمت خارج از شبکه باید INVALID_PRICE_GRID یا وضعیت معادل قابل ردیابی بگیرد؛ گردکردن خودکار، snap کردن یا اصلاح خاموش ممنوع است. تلورانس عددی مقایسه باید از خطای نمایش/تبدیل مستند ناشی شود، نه تلورانس معاملاتی حدسی.
-6. OHLC باید finite و با قیود high >= max(open, close, low) و low <= min(open, close, high) سازگار باشد. محدودیت مثبت‌بودن عمومی قیمت اعمال نمی‌شود. قیمت منفی یا صفر فقط با قواعد مختص ابزار/منبع و شواهد معتبر ارزیابی می‌شود، نه با فرض عمومی.
-7. round-trip آزمون باید نشان دهد encode → decode مقدار Decimal canonical را دقیقاً حفظ می‌کند؛ آزمون منبع MT5 جداگانه باید نشان دهد تبدیل float ورودی به رشته و بازگشت به float همان مقدار binary اولیه را بازتولید می‌کند. این دو ادعا یکسان نیستند.
-
-###### ۳. قرارداد زمان و دقت timestamp
-
-1. تمام زمان‌های canonical به UTC و با offset صریح/پسوند Z ثبت می‌شوند. timestamp بدون timezone رد می‌شود؛ تفسیر زمان محلی سیستم به‌عنوان UTC یا افزودن/حذف دوباره offset ممنوع است.
-2. زمان بازار و زمان دریافت مستقل‌اند:
-   - `market_time`: زمان رویداد/کندل در منبع MT5؛
-   - `received_at_utc`: زمان دریافت توسط برنامه؛
-   - زمان monotonic داخلی فقط برای اندازه‌گیری مدت، timeout و latency است و جایگزین timestamp UTC یا قابل مقایسه بین restartها نیست.
-3. زمان بازشدن کندل MqlRates با دقت منبع ثانیه حفظ می‌شود. برای تیک، اگر منبع `time_msc` ارائه کند، مقدار صحیح خام میلی‌ثانیه‌ای بدون کاهش دقت نگهداری و timestamp UTC از همان مقدار ساخته می‌شود. اگر فقط time ثانیه‌ای در دسترس باشد، precision برابر SECOND ثبت می‌شود؛ ساختن میلی‌ثانیه فرضی ممنوع است.
-4. دو تیک با time ثانیه‌ای برابر می‌توانند رویدادهای جدا باشند؛ time به‌تنهایی کلید یکتای تیک نیست. اگر time_msc موجود باشد نیز یکتایی مطلق آن بدون بررسی شناسه/ترتیب منبع فرض نمی‌شود. raw time، time_msc، flags و ترتیب دریافت باید تا حد پشتیبانی منبع قابل ردیابی بمانند.
-5. هر timestamp باید نوع و precision خود را اعلام کند یا در schema به‌طور ثابت تعریف شده باشد. تبدیل Unix seconds/milliseconds به ISO-8601 باید آزمون مرزی و round-trip داشته باشد؛ واحد از بزرگی عدد حدس زده نشود.
-6. اختلاف ساعت محلی رایانه، ساعت ترمینال و زمان دریافت باید در گزارش تشخیصی جداگانه قابل مشاهده باشد. حدود FUTURE_SUSPECT، STALE و clock-skew تا ثبت توزیع واقعی و تصمیم آستانه‌ای تعیین نمی‌شوند؛ تا آن زمان داده مشکوک نباید به‌صورت قطعی معتبر/نامعتبر جلوه داده شود.
-
-###### ۴. قرارداد TICK و معنای فیلدهای MT5
-
-1. payload تیک باید تا حد موجودبودن منبع، `time`، `time_msc`، `bid`، `ask`، `last`، `volume`، `volume_real` و `flags` را حفظ کند. فیلدهای خام منبع و فیلدهای canonical مشتق‌شده از هم قابل تشخیص باشند.
-2. `flags` به‌صورت مقدار خام صحیح حفظ می‌شود؛ تفسیر bitها باید با enum/ثابت‌های نسخه MetaTrader5 مورد استفاده و fixtureهای همان نسخه انجام شود. حذف flags یا تفسیر آن با جدول حدسی ممنوع است.
-3. وجود مقدار bid/ask/last در snapshot به‌تنهایی ثابت نمی‌کند که همان فیلد در تیک جاری تغییر کرده است؛ flags مشخص می‌کند کدام دسته فیلدها در رویداد تغییر کرده‌اند و سایر مقادیر ممکن است آخرین مقدار شناخته‌شده باشند. بنابراین payload باید میان «مقدار موجود در snapshot» و «فیلد تغییرکرده در این رویداد» تمایز بگذارد.
-4. null، صفر واقعی و مقدار قبلیِ حفظ‌شده سه حالت متفاوت‌اند. نبود last یا volume نباید با صفر جایگزین شود. در مقابل، صفر واقعی منبع نیز نباید صرفاً به‌دلیل صفر بودن null تلقی شود.
-5. اگر ask < bid باشد، یا یکی از quoteها غیر finite باشد، رکورد نباید بی‌صدا اصلاح یا به‌عنوان quote سالم منتشر شود؛ باید با کد کیفیت/اعتبار مشخص quarantine یا رد شود. این قاعده به معنی ممنوعیت عمومی قیمت منفی نیست.
-6. `ask - bid` در صورت معتبر بودن هر دو quote، spread مشتق‌شده قیمت است و باید از spread خام تاریخی MqlRates جدا نام‌گذاری شود. فیلد spread در MqlRates بدون اثبات واحد/معنای دقیق در نسخه و مسیر داده، فقط به‌صورت مقدار خام منبع با `source_field` و `unit=SOURCE_NATIVE_UNCONFIRMED` حفظ می‌شود؛ تبدیل به قیمت یا point تا اثبات و تصویب ممنوع است.
-
-###### ۴الف. انواع و دامنه فیلدهای حجم و flags
-
-نوع wire باید مستقل از نوع native پایتون/MT5 و با حفظ مقدار دقیق تعریف شود. نگاشت پیشنهادی:
-
-| فیلد منبع | نوع native در ساختار MT5 | نوع canonical پیشنهادی | قاعده |
-|---|---|---|---|
-| MqlRates.tick_volume | signed 64-bit integer | رشته صحیح ده‌دهی | عدد صحیح؛ مقدار منفی رد شود؛ null فقط اگر منبع واقعاً آن را ارائه نکرده باشد |
-| MqlRates.real_volume | signed 64-bit integer | رشته صحیح ده‌دهی یا null | عدد صحیح؛ مقدار منفی رد شود؛ صفر واقعی از null متمایز بماند |
-| MqlRates.spread | signed 32-bit integer | رشته صحیح ده‌دهی یا null | مقدار خام حفظ شود؛ واحد/تعبیر نهایی تا اثبات منبع مشخص نشود |
-| MqlTick.volume | unsigned 64-bit integer | رشته صحیح ده‌دهی یا null | عدد صحیح نامنفی؛ از float عبور نکند |
-| MqlTick.volume_real | binary float (double) | رشته ده‌دهی round-trip-safe یا null | محدودیت تبدیل float همانند قیمت‌ها مستند شود؛ رقم اصلی منبع قابل بازیابی فرض نشود |
-| MqlTick.flags | unsigned 32-bit bitmask | عدد صحیح نامنفی | مقدار خام دقیق حفظ شود؛ تفسیر فقط با constants نسخه منبع |
-
-- رشته صحیح فقط شامل علامت اختیاری و رقم‌های ده‌دهی است؛ برای فیلدهای نامنفی علامت منفی ممنوع است. اعشار، exponent، جداکننده هزارگان و whitespace ممنوع‌اند.
-- تبدیل رشته‌های صحیح به نوع integer با دقت دلخواه انجام می‌شود؛ عبور از float یا نوع عددی با دقت محدود ممنوع است. دامنه native هر فیلد پیش از پذیرش کنترل شود.
-- مقدار صفر به‌تنهایی نبود داده را ثابت نمی‌کند. در برخی ابزارها، به‌ویژه نمادهای FX، فیلدهای Last/Volume ممکن است عملاً خالی/صفر باشند؛ در عین حال ساختار MqlTick همه فیلدها را با آخرین مقدار شناخته‌شده پر می‌کند. بنابراین برای فیلدهای اختیاری، مقدار خام، وضعیت availability و وضعیت تغییر در رویداد باید جدا باشند.
-- وضعیت availability پیشنهادی: PRESENT، NOT_PROVIDED_BY_SOURCE، UNKNOWN. وضعیت تغییر در تیک مستقل است: CHANGED_IN_EVENT، UNCHANGED_SNAPSHOT یا UNKNOWN، با اتکا به flags و قواعد نسخه منبع. نبود flag به‌تنهایی NOT_PROVIDED_BY_SOURCE را اثبات نمی‌کند؛ ممکن است مقدار قبلی باشد. اگر وضعیت قابل تعیین نیست، UNKNOWN ثبت شود و مقدار خام دست‌کاری نشود.
-- مقادیر null و صفر واقعی باید در round-trip جدا بمانند. تبدیل صفر به null یا null به صفر بدون evidence صریح ممنوع است.
-
-###### ۵. قرارداد CANDLE و وضعیت بسته‌شدن
-
-1. زمان کندل، open_time است؛ زمان دریافت، زمان بسته‌شدن یا زمان تأیید نیست. برای هر کندل شناسه ترکیبی قابل ردیابی از نماد دقیق، timeframe و open_time نگهداری می‌شود؛ قواعد اصلاح/نسخه‌بندی تاریخچه و idempotency نهایی با HIST-002 و لایه ذخیره‌سازی تعیین می‌شوند.
-2. وضعیت کندل یکی از OPEN، CLOSED یا UNKNOWN است. evidence یکی از NEXT_BAR_OBSERVED، PROVIDER_CONFIRMED، TIME_ELAPSED_ONLY یا UNKNOWN است. ترکیب‌های مجاز پیشنهادی:
-   - CLOSED فقط با NEXT_BAR_OBSERVED یا PROVIDER_CONFIRMED؛
-   - OPEN فقط وقتی منبع/مشاهده معتبر نشان دهد کندل جاری هنوز باز است؛
-   - UNKNOWN با UNKNOWN یا TIME_ELAPSED_ONLY، و نیز هر تعارض حل‌نشده.
-   - TIME_ELAPSED_ONLY هرگز به‌تنهایی CLOSED را مجاز نمی‌کند.
-3. مشاهده کندل بعدی باید برای همان نماد و timeframe و با ترتیب زمانی معتبر باشد. صرف گذشت زمان مورد انتظار، تغییر ساعت سیستم یا نبود تیک، اثبات بسته‌شدن نیست.
-4. اگر status و evidence ناسازگار باشند، پیام به وضعیت UNKNOWN/INVALID_STATE می‌رود و نباید به تحلیل قطعی راه یابد. وضعیت OPEN یا UNKNOWN در داده ورودی حفظ می‌شود، اما مصرف‌کننده حق ندارد آن را به CLOSED ارتقا دهد.
-5. رفتار کندل اصلاح‌شده، کندل تکراری، کندل دیررس و بازنویسی تاریخچه در قرارداد کیفیت/تاریخچه (HIST-002) تکمیل می‌شود؛ DATA-001 فقط باید زمان، منشأ و وضعیت اعلام‌شده را بدون از دست دادن اطلاعات حمل کند.
-
-###### ۶. هویت پیام، تکرار و ترتیب
-
-1. message_id شناسه یکتای یک Envelope است، نه شناسه یکتای کندل/تیک و نه تضمین‌کننده عدم تکرار داده بازار. در retry دقیق همان Envelope، همان message_id حفظ می‌شود؛ ساخت پیام جدید برای retry همان رویداد بدون رابطه قابل ردیابی ممنوع است.
-2. تشخیص رویداد تکراری باید از message_id جدا باشد و از کلید/قواعد idempotency مختص نوع داده و منبع استفاده کند. کلید نهایی تیک و سیاست revision/correction کندل به HIST-002 و طراحی ذخیره‌سازی وابسته است؛ DATA-001 نباید کلید ناقص را به‌عنوان تصمیم نهایی جا بزند.
-3. sequence فقط در دامنه‌ای که تولیدکننده، یکتایی و reset آن را تضمین کرده ثبت می‌شود. sequence تهی به معنی صفر نیست. پس از restart یا تغییر منبع، reset/epoch باید قابل تشخیص باشد یا sequence اصلاً ارائه نشود.
-4. داده out-of-order نباید صرفاً به دلیل دیررسیدن حذف شود؛ باید ترتیب مشاهده، زمان بازار و وضعیت کیفیت جداگانه ثبت شوند. سیاست پذیرش، اصلاح و بازپخش در HIST-002 مشخص می‌شود.
-5. timestamp یکسان، به‌تنهایی اثبات تکراری بودن دو تیک نیست. دو کندل با یک کلید نماد/timeframe/open_time نیز ممکن است در رخداد اصلاح تاریخچه revision متفاوت داشته باشند؛ برخورد آن‌ها باید ثبت شود، نه overwrite خاموش.
-
-###### ۷. Envelope پیشنهادی تکمیل‌شده
-
-نمونه زیر DATA موفق و پاسخِ درخواست است؛ اعداد قیمت رشته‌اند و مقادیر metadata باید از snapshot معتبر SYM-001 بیایند. schema_version تا تصویب نهایی همچنان نسخه پیشنهادی است.
-
-```json
-{
-  "schema_version": "1.0.0",
-  "message_id": "uuid-response",
-  "correlation_id": "uuid-request",
-  "message_kind": "DATA",
-  "message_type": "CANDLE",
-  "sequence": null,
-  "source": {
-    "platform": "MetaTrader5",
-    "broker": "broker-name",
-    "server": "broker-server-name",
-    "symbol": "XAUUSD."
-  },
-  "received_at_utc": "2026-12-01T12:00:01.000Z",
-  "status": "SUCCESS",
-  "payload": {
-    "timeframe": "M15",
-    "bar": {
-      "open_time": {
-        "unix_seconds": 1796125500,
-        "iso8601_utc": "2026-12-01T11:45:00Z",
-        "precision": "SECOND"
-      },
-      "open": "3658.100",
-      "high": "3662.500",
-      "low": "3656.200",
-      "close": "3661.300",
-      "tick_volume": "1250",
-      "spread_source": {
-        "value": "25",
-        "source_field": "MqlRates.spread",
-        "unit": "SOURCE_NATIVE_UNCONFIRMED"
-      },
-      "real_volume": null
-    },
-    "bar_status": "CLOSED",
-    "bar_status_evidence": "NEXT_BAR_OBSERVED"
-  },
-  "error": null
-}
-```
-
-برای TICK، payload باید timestamp ثانیه‌ای خام، time_msc در صورت وجود، precision، quote fields، volume fields و flags خام را حفظ کند. metadata نماد در این نمونه تکرار نشده است؛ باید با شناسه/نسخه snapshot معتبر SYM-001 قابل اتصال باشد. broker/server باید شناسه غیرمحرمانه باشند؛ login، account number، password، token و اطلاعات خصوصی حساب در source ممنوع‌اند.
-
-###### ۸. خطاها و رفتار اعتبارسنجی
-
-- خطاهای parse/schema، منبع/اتصال، داده ناموجود، داده نامعتبر، داده مشکوک از نظر زمان، ناسازگاری metadata و ناسازگاری نسخه باید کدهای مجزا و پایدار داشته باشند. فهرست نهایی codeها هنوز باز است.
-- error شامل code، message کوتاه و امن، retryable و در صورت نیاز details پاک‌سازی‌شده است. retryable فقط درباره امکان تکرار عملیات است و تضمین موفقیت مجدد نیست.
-- خطای موقت شبکه، NO_DATA، رکورد نامعتبر و ناسازگاری schema نباید در یک وضعیت مبهم ادغام شوند.
-- اعتبارسنجی باید fail-closed باشد: فیلد الزامی مفقود، نوع اشتباه، NaN/Infinity، timezone نامشخص، وضعیت کندل ناسازگار یا schema ناسازگار نباید با default حدسی اصلاح شوند.
-- هیچ رمز، token، اطلاعات حساب، مسیر حاوی نام کاربری یا stack trace حساس نباید وارد Envelope یا log عمومی شود؛ جزئیات تشخیصی باید redaction شوند.
-
-###### ۹. آزمون‌های پذیرش تکمیلی DATA-001
-
-| شناسه | آزمون | معیار پذیرش |
-|---|---|---|
-| DATA-T01 | JSON price wire format | قیمت فقط decimal string یا null مجاز؛ JSON number برای فیلد قیمت رد شود |
-| DATA-T02 | Decimal round-trip | encode/decode مقدار Decimal را بدون تغییر حفظ کند |
-| DATA-T03 | MT5 float conversion | تبدیل منبع و بازگشت به float همان مقدار binary ورودی را بازتولید کند؛ ادعای بازیابی رقم اصلی بروکر نشود |
-| DATA-T04 | point در برابر tick size | fixture با point متفاوت از trade_tick_size بدون یکی‌گرفتن دو مقدار پردازش شود |
-| DATA-T05 | off-grid price | قیمت خارج از شبکه tick با metadata معتبر رد/quarantine شود؛ هیچ rounding/snap رخ ندهد |
-| DATA-T06 | OHLC integrity | همه حالت‌های high/low ناسازگار، non-finite و مرزی شناسایی شوند |
-| DATA-T07 | negative/zero price | قرارداد عمومی قیمت منفی/صفر را صرفاً به‌علت علامت رد نکند |
-| DATA-T08 | UTC conversion | Unix seconds و milliseconds در UTC و round-trip دقیق آزموده شوند |
-| DATA-T09 | timezone/DST | زمان محلی Windows، تغییر DST و offset دوگانه باعث جابه‌جایی timestamp نشود |
-| DATA-T10 | tick precision | time_msc حفظ شود؛ در نبود آن precision ثانیه ثبت و میلی‌ثانیه جعل نشود |
-| DATA-T11 | same-second ticks | چند تیک با time یکسان ولی time_msc/flags متفاوت به‌اشتباه یکی نشوند |
-| DATA-T12 | flags semantics | مقدار خام flags حفظ و تفسیر با constants نسخه نصب‌شده تطبیق داده شود |
-| DATA-T13 | snapshot versus changed fields | فیلدهای تغییرنکرده به‌اشتباه رویداد تغییر تلقی نشوند |
-| DATA-T14 | null versus zero | null و صفر واقعی در همه فیلدهای اختیاری متمایز بمانند |
-| DATA-T15 | crossed quote | ask < bid بی‌صدا اصلاح یا به‌عنوان quote سالم منتشر نشود |
-| DATA-T16 | historical spread | spread خام MqlRates بدون واحد اثبات‌شده به قیمت یا point تبدیل نشود |
-| DATA-T17 | candle evidence matrix | تمام ترکیب‌های status/evidence بررسی و TIME_ELAPSED_ONLY هرگز CLOSED نسازد |
-| DATA-T18 | forming candle | کندل جاری/باز به‌عنوان کندل بسته و قطعی منتشر نشود |
-| DATA-T19 | duplicate and retry | retry همان Envelope message_id را حفظ کند؛ تشخیص duplicate از message_id مستقل باشد |
-| DATA-T20 | out-of-order and correction | داده دیررس/اصلاحی بی‌صدا حذف یا overwrite نشود؛ به HIST-002 ارجاع داده شود |
-| DATA-T21 | schema compatibility | نسخه MAJOR ناشناخته رد؛ رفتار MINOR/PATCH فقط مطابق سیاست مصوب |
-| DATA-T22 | unknown fields | فیلد ناشناخته مطابق سیاست صریح schema رفتار کند؛ نه تفسیر خاموش |
-| DATA-T23 | envelope invariants | ترکیب message_kind/message_type/request/status/payload/operation_result/error طبق قواعد بخش ۱ اعتبارسنجی شود |
-| DATA-T24 | secrets redaction | secret و اطلاعات حساب در پیام، خطا و log ظاهر نشوند |
-| DATA-T25 | source evidence | داده خام API، metadata، خروجی canonical و اختلاف‌ها برای fixture واقعی قابل بازبینی باشند |
-| DATA-T26 | request/data/result envelope | REQUEST فقط request؛ DATA فقط یک رکورد و status=SUCCESS؛ RESULT فقط operation_result و وضعیت پایانی دارد |
-| DATA-T27 | correlation integrity | پاسخ به درخواست correlation_id دقیقاً برابر request message_id داشته باشد؛ رویداد مستقل correlation_id تهی داشته باشد |
-| DATA-T28 | integer wire precision | حجم‌ها و spread خام در قالب integer string بدون عبور از float round-trip شوند و دامنه native رعایت شود |
-| DATA-T29 | tick optional field availability | صفر، null، NOT_PROVIDED_BY_SOURCE، UNCHANGED_SNAPSHOT و UNKNOWN بدون استنتاج حدسی متمایز بمانند |
-| DATA-T30 | tick flags mask | flags خام در دامنه uint32 حفظ شود و بیت‌های شناخته‌شده/ناشناخته بدون حذف داده آزموده شوند |
-| DATA-T31 | operation terminal result | هر REQUEST دقیقاً یک RESULT پایانی داشته باشد؛ قطع پیش از RESULT هرگز SUCCESS تلقی نشود |
-| DATA-T32 | multi-record correlation | همه DATAها و RESULT یک عملیات correlation_id برابر message_id درخواست داشته باشند |
-| DATA-T33 | result status matrix | SUCCESS/NO_DATA/PARTIAL/UNKNOWN/ERROR فقط با قواعد completeness و شمارش مجاز باشند |
-| DATA-T34 | record accounting | source_received_count با published_count + rejected_count + filtered_count برابر باشد؛ اختلاف توضیح داده شود |
-| DATA-T35 | no-data versus failure | NO_DATA فقط برای عملیات کامل با صفر رکورد؛ شکست فنی بدون داده ERROR باشد |
-| DATA-T36 | partial history | خروجی محدود/ناقص یا دارای رکورد ردشده هرگز به SUCCESS ارتقا نیابد |
-| DATA-T37 | result ordering | بعد از RESULT پایانی هیچ DATA دیگری برای همان correlation_id پذیرفته نشود |
-| DATA-T38 | success with filtering | SUCCESS فقط با completeness کامل و بدون rejected record؛ فیلتر مجاز باید صریح و پوشش درخواست را حفظ کند |
-| DATA-T39 | all records rejected | اگر هیچ DATA معتبر منتشر نشود و رکوردهای منبع رد شوند، نتیجه ERROR با شمارش ردها باشد، نه NO_DATA |
-| DATA-T40 | unknown completeness | وقتی کامل‌بودن قابل اثبات نیست، RESULT=UNKNOWN صادر شود و مصرف‌کننده آن را SUCCESS نکند |
-
-**شواهد واقعی لازم:** روی همان محیط ENV-001، برای نماد واقعی آزموده‌شده XAUUSD. و نسخه‌های ثبت‌شده ترمینال/پکیج، نمونه خام `symbol_info`، `symbol_info_tick`، `copy_rates_from_pos` و `copy_ticks_range` در صورت دسترسی، سپس خروجی canonical متناظر ذخیره شود. این آزمایش فقط خواندنی است و نباید سفارش یا تغییر Market Watch انجام دهد. برای هر نمونه، زمان UTC، نسخه API/ترمینال، نام دقیق نماد، metadata، تعداد درخواستی/دریافتی و محدودیت‌های منبع ثبت شود. Probe قبلی به‌تنهایی اثبات این قرارداد کامل نیست؛ فیلدهایی که در خروجی قبلی ثبت نشده‌اند باید در اجرای کنترل‌شده جداگانه اندازه‌گیری شوند.
-
-###### ۱۰. وابستگی‌ها و مرز تصمیم‌ها
-
-- **SYM-001:** هویت نماد، broker/server، digits، point، trade_tick_size، metadata version و اعتبار زمانی metadata.
-- **HIST-001:** روش دریافت تاریخچه و APIهای MT5، صفحه‌بندی و محدودیت تاریخچه.
-- **HIST-002:** gap، duplicate، out-of-order، correction/revision، stale، کفایت داده و سیاست quarantine.
-- **BASE-004:** تلورانس و نرمال‌سازی قیمت؛ DATA-001 فقط نمایش/حفظ دقیق قیمت و منع اصلاح خاموش را تعریف می‌کند.
-- **TF-001:** فهرست timeframeهای مجاز و معنای آن‌ها.
-- **SEC-001:** redaction، حفاظت اطلاعات حساب و سیاست log.
-- **IPC-001:** انتقال، framing، timeout، retry در سطح transport و تضمین تحویل؛ DATA-001 این موارد را تعیین نمی‌کند.
-
-**مواردی که برای بستن DATA-001 هنوز باید تصویب/اثبات شوند:** schema ماشین‌خوان و قواعد فیلدهای ناشناخته؛ فهرست نهایی enum و error code؛ قالب و قیود نهایی operation/parameters و operation_result؛ شناسه و دامنه message_id/sequence؛ سیاست دقیق timestamp مشکوک و clock skew؛ تعریف عملیاتی quote stale؛ جدول constants مربوط به flags برای نسخه پکیج؛ اثبات واحد spread تاریخی؛ سازوکار اتصال metadata snapshot؛ fixtureهای واقعی و نتایج تمام آزمون‌های پذیرش. تا تکمیل این موارد و بازبینی شواهد، DATA-001 و Gate 0A باز می‌مانند.
+**موارد باز DATA-001:** قالب دقیق و ماشین‌خوان schema؛ نمایش قیمت در wire format و تبدیل Decimal؛ تعریف نهایی enumها و error codes؛ سیاست دقیق فیلدهای ناشناخته/افزوده؛ منبع و قواعد تشخیص وضعیت کندل؛ fixtureها و نتایج آزمون. هیچ‌یک از این موارد با این پیش‌نویس نهایی نشده‌اند.
 
 #### SYM-001 — پیش‌نویس کشف نماد و metadata
 
