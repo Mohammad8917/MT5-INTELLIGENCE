@@ -160,13 +160,15 @@
 ```json
 {
   "schema_version": "1.0.0",
-  "message_id": "unique-message-id",
+  "message_id": "uuid-data",
   "correlation_id": null,
-  "sequence": null,
+  "message_kind": "DATA",
   "message_type": "CANDLE",
+  "sequence": null,
   "source": {
     "platform": "MetaTrader5",
     "broker": "broker-name",
+    "server": "broker-server-name",
     "symbol": "XAUUSD."
   },
   "received_at_utc": "2026-12-01T12:00:01.000Z",
@@ -187,13 +189,21 @@
 {
   "timeframe": "M15",
   "bar": {
-    "open_time_utc": "2026-12-01T11:45:00.000Z",
-    "open": 3658.100,
-    "high": 3662.500,
-    "low": 3656.200,
-    "close": 3661.300,
-    "tick_volume": 1250,
-    "spread": 25,
+    "open_time": {
+      "unix_seconds": 1796125500,
+      "iso8601_utc": "2026-12-01T11:45:00Z",
+      "precision": "SECOND"
+    },
+    "open": "3658.100",
+    "high": "3662.500",
+    "low": "3656.200",
+    "close": "3661.300",
+    "tick_volume": "1250",
+    "spread_source": {
+      "value": "25",
+      "source_field": "MqlRates.spread",
+      "unit": "SOURCE_NATIVE_UNCONFIRMED"
+    },
     "real_volume": null
   },
   "bar_status": "CLOSED",
@@ -206,12 +216,28 @@
 ```json
 {
   "tick": {
+    "time": 1796126400,
+    "time_msc": 1796126400125,
     "timestamp_utc": "2026-12-01T12:00:00.125Z",
-    "bid": 3658.280,
-    "ask": 3658.530,
-    "last": null,
-    "volume": null,
-    "volume_real": null
+    "precision": "MILLISECOND",
+    "bid": "3658.280",
+    "ask": "3658.530",
+    "last": "0",
+    "volume": "0",
+    "volume_real": "0",
+    "field_availability": {
+      "last": "UNKNOWN",
+      "volume": "UNKNOWN",
+      "volume_real": "UNKNOWN"
+    },
+    "field_change": {
+      "bid": "CHANGED_IN_EVENT",
+      "ask": "CHANGED_IN_EVENT",
+      "last": "UNKNOWN",
+      "volume": "UNKNOWN",
+      "volume_real": "UNKNOWN"
+    },
+    "flags": 6
   }
 }
 ```
