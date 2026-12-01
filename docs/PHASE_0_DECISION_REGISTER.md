@@ -417,9 +417,9 @@
       "high": "3662.500",
       "low": "3656.200",
       "close": "3661.300",
-      "tick_volume": 1250,
+      "tick_volume": "1250",
       "spread_source": {
-        "value": 25,
+        "value": "25",
         "source_field": "MqlRates.spread",
         "unit": "SOURCE_NATIVE_UNCONFIRMED"
       },
