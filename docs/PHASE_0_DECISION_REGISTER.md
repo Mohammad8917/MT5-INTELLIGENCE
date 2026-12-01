@@ -518,11 +518,18 @@
 | DATA-T23 | envelope invariants | ترکیب status/message_type/payload/error طبق قواعد بخش ۱ اعتبارسنجی شود |
 | DATA-T24 | secrets redaction | secret و اطلاعات حساب در پیام، خطا و log ظاهر نشوند |
 | DATA-T25 | source evidence | داده خام API، metadata، خروجی canonical و اختلاف‌ها برای fixture واقعی قابل بازبینی باشند |
-| DATA-T26 | request/data envelope | REQUEST فقط request دارد؛ DATA فقط status/payload/error طبق قواعد شرطی دارد |
+| DATA-T26 | request/data/result envelope | REQUEST فقط request؛ DATA فقط یک رکورد و status=SUCCESS؛ RESULT فقط operation_result و وضعیت پایانی دارد |
 | DATA-T27 | correlation integrity | پاسخ به درخواست correlation_id دقیقاً برابر request message_id داشته باشد؛ رویداد مستقل correlation_id تهی داشته باشد |
 | DATA-T28 | integer wire precision | حجم‌ها و spread خام در قالب integer string بدون عبور از float round-trip شوند و دامنه native رعایت شود |
 | DATA-T29 | tick optional field availability | صفر، null، NOT_PROVIDED_BY_SOURCE، UNCHANGED_SNAPSHOT و UNKNOWN بدون استنتاج حدسی متمایز بمانند |
 | DATA-T30 | tick flags mask | flags خام در دامنه uint32 حفظ شود و بیت‌های شناخته‌شده/ناشناخته بدون حذف داده آزموده شوند |
+| DATA-T31 | operation terminal result | هر REQUEST دقیقاً یک RESULT پایانی داشته باشد؛ قطع پیش از RESULT هرگز SUCCESS تلقی نشود |
+| DATA-T32 | multi-record correlation | همه DATAها و RESULT یک عملیات correlation_id برابر message_id درخواست داشته باشند |
+| DATA-T33 | result status matrix | SUCCESS/NO_DATA/PARTIAL/UNKNOWN/ERROR فقط با قواعد completeness و شمارش مجاز باشند |
+| DATA-T34 | record accounting | source_received_count با published_count + rejected_count + filtered_count برابر باشد؛ اختلاف توضیح داده شود |
+| DATA-T35 | no-data versus failure | NO_DATA فقط برای عملیات کامل با صفر رکورد؛ شکست فنی بدون داده ERROR باشد |
+| DATA-T36 | partial history | خروجی محدود/ناقص یا دارای رکورد ردشده هرگز به SUCCESS ارتقا نیابد |
+| DATA-T37 | result ordering | بعد از RESULT پایانی هیچ DATA دیگری برای همان correlation_id پذیرفته نشود |
 
 **شواهد واقعی لازم:** روی همان محیط ENV-001، برای نماد واقعی آزموده‌شده XAUUSD. و نسخه‌های ثبت‌شده ترمینال/پکیج، نمونه خام `symbol_info`، `symbol_info_tick`، `copy_rates_from_pos` و `copy_ticks_range` در صورت دسترسی، سپس خروجی canonical متناظر ذخیره شود. این آزمایش فقط خواندنی است و نباید سفارش یا تغییر Market Watch انجام دهد. برای هر نمونه، زمان UTC، نسخه API/ترمینال، نام دقیق نماد، metadata، تعداد درخواستی/دریافتی و محدودیت‌های منبع ثبت شود. Probe قبلی به‌تنهایی اثبات این قرارداد کامل نیست؛ فیلدهایی که در خروجی قبلی ثبت نشده‌اند باید در اجرای کنترل‌شده جداگانه اندازه‌گیری شوند.
 
