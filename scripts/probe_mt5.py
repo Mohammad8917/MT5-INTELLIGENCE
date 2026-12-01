@@ -1,0 +1,656 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""
+MT5 INTELLIGENCE - READ-ONLY DIAGNOSTIC PROBE
+Version: 3.0
+
+Purpose:
+- Inspect the connected MetaTrader 5 terminal and account safely.
+- Enumerate broker symbols and distinguish server availability from Market Watch visibility.
+- Classify instruments using symbol metadata (not name substring alone).
+- Read ticks only for symbols already visible in Market Watch.
+- Read OHLC history only for visible XAU instruments unless explicitly configured otherwise.
+- Produce detailed JSON and Markdown reports.
+
+Safety:
+- Does NOT submit, modify, or close orders.
+- Does NOT call trading functions.
+- Does NOT select hidden symbols or change Market Watch.
+- Does NOT request or print account passwords.
+- Masks account login in reports.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import platform
+import sys
+import traceback
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+try:
+    import MetaTrader5 as mt5
+except Exception as exc:
+    print("ERROR: Cannot import MetaTrader5 package:", repr(exc))
+    raise SystemExit(2)
+
+
+SCRIPT_VERSION = "3.0"
+TIMEFRAMES = {
+    "W1": (mt5.TIMEFRAME_W1, 7 * 24 * 60 * 60),
+    "H4": (mt5.TIMEFRAME_H4, 4 * 60 * 60),
+    "H2": (mt5.TIMEFRAME_H2, 2 * 60 * 60),
+    "H1": (mt5.TIMEFRAME_H1, 60 * 60),
+    "M15": (mt5.TIMEFRAME_M15, 15 * 60),
+}
+HISTORY_REQUESTS = [1000, 10000, 100000, 300000]
+
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def json_safe(value: Any) -> Any:
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    if isinstance(value, dict):
+        return {str(k): json_safe(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [json_safe(v) for v in value]
+    if hasattr(value, "_asdict"):
+        return json_safe(value._asdict())
+    try:
+        return str(value)
+    except Exception:
+        return repr(value)
+
+
+def mask_login(login: Any) -> str | None:
+    if login is None:
+        return None
+    s = str(login)
+    if len(s) <= 4:
+        return "*" * len(s)
+    return "*" * (len(s) - 4) + s[-4:]
+
+
+def object_dict(obj: Any, fields: list[str] | None = None) -> dict[str, Any]:
+    if obj is None:
+        return {}
+    try:
+        raw = obj._asdict()
+    except Exception:
+        return {}
+    if fields is not None:
+        raw = {k: raw.get(k) for k in fields if k in raw}
+    return json_safe(raw)
+
+
+def classify_symbol(info: Any) -> str:
+    """Conservative metadata-based classification; does not infer from ticker text alone."""
+    d = object_dict(info)
+    desc = str(d.get("description") or "").lower()
+    path = str(d.get("path") or "").lower()
+    base = str(d.get("currency_base") or "").upper()
+    profit = str(d.get("currency_profit") or "").upper()
+    calc = str(d.get("trade_calc_mode") or "").lower()
+
+    # Classify spot metals conservatively. Do not mistake share names such as
+    # Goldman Sachs (GS) or gold-backed ETFs (GLD) for broker spot-metal symbols.
+    if base == "XAU" and ("metals" in path or "gold" in desc):
+        return "precious_metal_gold"
+    if base == "XAG" and ("metals" in path or "silver" in desc):
+        return "precious_metal_silver"
+    if "shares" in path or "equities" in path:
+        return "equity"
+    if any(x in path for x in ("crypto", "cryptocurrency")) or any(
+        x in desc for x in ("bitcoin", "ethereum", "crypto", "solana")
+    ):
+        return "crypto_candidate"
+    if "index" in path or "indices" in path or "index" in desc:
+        return "index"
+    if base and profit and len(base) == 3 and len(profit) == 3 and base != profit:
+        return "currency_or_cfd_pair"
+    if any(x in path for x in ("forex", "currencies")):
+        return "currency_or_cfd_pair"
+    if any(x in path for x in ("stock", "shares", "equities")):
+        return "equity"
+    if any(x in path for x in ("energy", "oil", "gas")) or any(
+        x in desc for x in ("crude", "natural gas", "brent", "wti")
+    ):
+        return "energy"
+    if "bond" in path or "bond" in desc:
+        return "bond"
+    return "other_or_unclassified"
+
+
+def symbol_snapshot(info: Any) -> dict[str, Any]:
+    fields = [
+        "name", "description", "path", "isin", "currency_base",
+        "currency_profit", "currency_margin", "digits", "point",
+        "spread", "visible", "select", "trade_mode", "trade_calc_mode",
+        "chart_mode", "volume_min", "volume_max", "volume_step",
+        "session_deals", "session_buy_orders", "session_sell_orders",
+        "trade_contract_size", "trade_tick_size", "trade_tick_value",
+        "trade_stops_level", "trade_freeze_level", "expiration_time",
+        "start_time", "subscription_delay"
+    ]
+    d = object_dict(info, fields)
+    d["classification"] = classify_symbol(info)
+    return d
+
+
+def rate_time_utc(epoch: int | float | None) -> str | None:
+    if epoch is None:
+        return None
+    try:
+        return datetime.fromtimestamp(float(epoch), timezone.utc).isoformat()
+    except Exception:
+        return None
+
+
+def analyze_rates(rates: Any, timeframe_seconds: int) -> dict[str, Any]:
+    if rates is None:
+        return {"returned": 0, "error": json_safe(mt5.last_error())}
+    rows = []
+    for r in rates:
+        try:
+            rows.append({
+                "time": int(r["time"]),
+                "open": float(r["open"]),
+                "high": float(r["high"]),
+                "low": float(r["low"]),
+                "close": float(r["close"]),
+                "tick_volume": int(r["tick_volume"]),
+                "spread": int(r["spread"]),
+                "real_volume": int(r["real_volume"]),
+            })
+        except Exception:
+            continue
+
+    times = [x["time"] for x in rows]
+    duplicates = len(times) - len(set(times))
+    out_of_order = sum(1 for i in range(1, len(times)) if times[i] < times[i - 1])
+    anomalies = []
+    for i, r in enumerate(rows):
+        if r["high"] < max(r["open"], r["close"], r["low"]):
+            anomalies.append({"index": i, "time": r["time"], "reason": "high_below_ohlc_component"})
+        if r["low"] > min(r["open"], r["close"], r["high"]):
+            anomalies.append({"index": i, "time": r["time"], "reason": "low_above_ohlc_component"})
+        if r["high"] < r["low"]:
+            anomalies.append({"index": i, "time": r["time"], "reason": "high_below_low"})
+
+    gaps = []
+    for i in range(1, len(times)):
+        delta = times[i] - times[i - 1]
+        if delta > timeframe_seconds:
+            gaps.append({
+                "from_utc": rate_time_utc(times[i - 1]),
+                "to_utc": rate_time_utc(times[i]),
+                "seconds": delta,
+                "expected_seconds": timeframe_seconds,
+                "excess_seconds": delta - timeframe_seconds,
+            })
+
+    zero_tick = sum(1 for r in rows if r["tick_volume"] == 0)
+    first_time = times[0] if times else None
+    last_time = times[-1] if times else None
+    now_epoch = int(datetime.now(timezone.utc).timestamp())
+    last_is_forming = bool(last_time is not None and last_time <= now_epoch < last_time + timeframe_seconds)
+
+    return {
+        "returned": len(rows),
+        "duplicates": duplicates,
+        "out_of_order": out_of_order,
+        "ohlc_anomaly_count": len(anomalies),
+        "ohlc_anomalies_sample": anomalies[:20],
+        "zero_tick_volume_count": zero_tick,
+        "gap_count": len(gaps),
+        "largest_gap_seconds": max((g["seconds"] for g in gaps), default=0),
+        "gap_samples": gaps[:20],
+        "first_bar_utc": rate_time_utc(first_time),
+        "last_bar_utc": rate_time_utc(last_time),
+        "last_bar_open_epoch": last_time,
+        "last_bar_is_likely_forming_now": last_is_forming,
+        "first_bar": rows[0] if rows else None,
+        "last_bar": rows[-1] if rows else None,
+    }
+
+
+def fetch_history(symbol: str, tf_name: str, tf_value: int, tf_seconds: int) -> dict[str, Any]:
+    results: dict[str, Any] = {}
+    for count in HISTORY_REQUESTS:
+        try:
+            rates = mt5.copy_rates_from_pos(symbol, tf_value, 0, count)
+            results[str(count)] = analyze_rates(rates, tf_seconds)
+            results[str(count)]["requested"] = count
+            results[str(count)]["api_last_error"] = json_safe(mt5.last_error())
+        except Exception as exc:
+            results[str(count)] = {
+                "requested": count,
+                "exception": repr(exc),
+                "traceback": traceback.format_exc(limit=3),
+            }
+    return results
+
+
+def api_comparison(symbol: str, tf_value: int) -> dict[str, Any]:
+    """Compare the same recent window through three MT5 history APIs."""
+    try:
+        base = mt5.copy_rates_from_pos(symbol, tf_value, 0, 500)
+        if base is None or len(base) == 0:
+            return {"status": "no_base_data", "last_error": json_safe(mt5.last_error())}
+
+        first_epoch = int(base[0]["time"])
+        last_epoch = int(base[-1]["time"])
+        dt_from = datetime.fromtimestamp(first_epoch, timezone.utc)
+        dt_to = datetime.fromtimestamp(last_epoch, timezone.utc)
+
+        by_from = mt5.copy_rates_from(symbol, tf_value, dt_to, 500)
+        by_range = mt5.copy_rates_range(symbol, tf_value, dt_from, dt_to)
+
+        def signature(arr: Any) -> list[tuple]:
+            if arr is None:
+                return []
+            return [
+                (int(x["time"]), float(x["open"]), float(x["high"]),
+                 float(x["low"]), float(x["close"]), int(x["tick_volume"]))
+                for x in arr
+            ]
+
+        s_base = signature(base)
+        s_from = signature(by_from)
+        s_range = signature(by_range)
+        return {
+            "requested_bars": 500,
+            "base_returned": len(s_base),
+            "from_returned": len(s_from),
+            "range_returned": len(s_range),
+            "base_equals_from": s_base == s_from,
+            "base_equals_range": s_base == s_range,
+            "first_utc": rate_time_utc(first_epoch),
+            "last_utc": rate_time_utc(last_epoch),
+            "last_error_after_comparison": json_safe(mt5.last_error()),
+            "note": "Comparison covers only this returned 500-bar window; it does not prove all API edge cases equivalent."
+        }
+    except Exception as exc:
+        return {"status": "exception", "exception": repr(exc)}
+
+
+def build_markdown(report: dict[str, Any]) -> str:
+    lines = []
+    lines.append("# MT5 INTELLIGENCE — READ-ONLY PROBE REPORT")
+    lines.append("")
+    lines.append(f"- Probe version: `{report['probe_version']}`")
+    lines.append(f"- Generated UTC: `{report['generated_utc']}`")
+    lines.append(f"- Overall status: **{report['status']}**")
+    lines.append(f"- Errors: **{len(report['errors'])}**")
+    lines.append("")
+    lines.append("## 1. Safety and execution")
+    safety = report["execution_safety"]
+    lines += [
+        f"- Read-only mode: `{safety['read_only']}`",
+        f"- Orders submitted: `{safety['orders_submitted']}`",
+        f"- Trading functions called: `{safety['trade_functions_called']}`",
+        f"- Hidden symbols selected: `{safety['hidden_symbols_selected']}`",
+        f"- Market Watch changed by probe: `{safety['market_watch_changed']}`",
+        ""
+    ]
+    lines.append("## 2. Environment and terminal")
+    for k, v in report["environment"].items():
+        lines.append(f"- {k}: `{v}`")
+    lines.append("")
+    lines.append("## 3. Account summary (sensitive fields masked/omitted)")
+    for k, v in report.get("account_summary", {}).items():
+        lines.append(f"- {k}: `{v}`")
+    lines.append("")
+    lines.append("## 4. Broker symbol universe")
+    lines.append(f"- Total symbols returned by `symbols_get`: **{report['symbol_counts']['total']}**")
+    lines.append(f"- Visible in Market Watch at probe start: **{report['symbol_counts']['visible']}**")
+    lines.append(f"- Not visible in Market Watch: **{report['symbol_counts']['not_visible']}**")
+    lines.append("")
+    lines.append("### Classification counts")
+    for k, v in report["classification_counts"].items():
+        lines.append(f"- {k}: {v}")
+    lines.append("")
+    lines.append("### Gold candidates (metadata-based)")
+    if report["gold_candidates"]:
+        for item in report["gold_candidates"]:
+            lines.append(
+                f"- `{item['name']}` | visible={item['visible']} | "
+                f"description={item.get('description')!r} | path={item.get('path')!r}"
+            )
+    else:
+        lines.append("- No gold instrument identified from metadata.")
+    lines.append("")
+    lines.append("### Other instrument examples")
+    for item in report["instrument_examples"]:
+        lines.append(
+            f"- `{item.get('name')}` — {item.get('classification')} — "
+            f"{item.get('description')!r} — path={item.get('path')!r}"
+        )
+    lines.append("")
+    lines.append("## 5. Tick checks")
+    for name, item in report["tick_results"].items():
+        lines.append(f"### `{name}`")
+        lines.append(f"- Status: `{item.get('status')}`")
+        if item.get("tick"):
+            t = item["tick"]
+            lines.append(
+                f"- bid={t.get('bid')} ask={t.get('ask')} "
+                f"time_utc={rate_time_utc(t.get('time'))}"
+            )
+        if item.get("reason"):
+            lines.append(f"- Reason: {item['reason']}")
+        if item.get("last_error") is not None:
+            lines.append(f"- MT5 last_error: `{item['last_error']}`")
+    lines.append("")
+    lines.append("## 6. Gold history checks")
+    for symbol, sym_data in report["gold_history"].items():
+        lines.append(f"### `{symbol}`")
+        lines.append(f"- Visible at start: `{sym_data['visible']}`")
+        for tf, tf_data in sym_data.get("timeframes", {}).items():
+            lines.append(f"#### {tf}")
+            for req, result in tf_data.get("requests", {}).items():
+                lines.append(
+                    f"- Requested {req}: returned {result.get('returned', 0)}; "
+                    f"duplicates={result.get('duplicates', 'n/a')}; "
+                    f"out_of_order={result.get('out_of_order', 'n/a')}; "
+                    f"OHLC anomalies={result.get('ohlc_anomaly_count', 'n/a')}; "
+                    f"gaps={result.get('gap_count', 'n/a')}; "
+                    f"last likely forming={result.get('last_bar_is_likely_forming_now', 'n/a')}"
+                )
+            comp = tf_data.get("api_comparison", {})
+            lines.append(
+                f"- API comparison: base/from equal={comp.get('base_equals_from')}; "
+                f"base/range equal={comp.get('base_equals_range')}"
+            )
+    lines.append("")
+    lines.append("## 7. Errors and warnings")
+    if report["errors"]:
+        for e in report["errors"]:
+            lines.append(f"- **ERROR** `{e.get('stage')}`: {e.get('message')}")
+    else:
+        lines.append("- No fatal probe errors recorded.")
+    if report["warnings"]:
+        for w in report["warnings"]:
+            lines.append(f"- **WARNING** {w}")
+    lines.append("")
+    lines.append("## 8. Interpretation limits")
+    lines += [
+        "- A symbol returned by `symbols_get` is present in the broker's symbol universe; this alone does not prove the account can trade it.",
+        "- `visible=true` means it was visible in Market Watch at probe time; it does not prove trading permission.",
+        "- Tick/history retrieval proves data was returned at probe time, not that an instrument is currently tradable.",
+        "- Gaps may represent sessions, weekends, holidays, or missing data. They are not automatically data corruption.",
+        "- A likely-forming final candle must not be treated as a closed candle for confirmed structure signals.",
+        "- This probe intentionally does not select hidden symbols. Hidden-symbol data availability remains untested.",
+        "- The history counts are observations, not proof of the broker's absolute historical-data limit.",
+        ""
+    ]
+    return "\n".join(lines)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Read-only detailed MT5 diagnostic probe")
+    parser.add_argument("--terminal", default=r"C:\Program Files\MetaTrader 5\terminal64.exe",
+                        help="Full path to terminal64.exe")
+    parser.add_argument("--output-dir", default=str(Path.home() / "reports"),
+                        help="Directory for JSON and Markdown reports")
+    parser.add_argument("--history-symbol", action="append", default=[],
+                        help="Explicit symbol name to inspect for history, e.g. XAUUSD. Can be repeated. "
+                             "Only inspected if already visible; never auto-selects it.")
+    args = parser.parse_args()
+
+    output_dir = Path(args.output_dir).expanduser()
+    output_dir.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    json_path = output_dir / f"mt5_probe_v3_{stamp}.json"
+    md_path = output_dir / f"mt5_probe_v3_{stamp}.md"
+
+    report: dict[str, Any] = {
+        "schema": "mt5_intelligence_readonly_probe/3.0",
+        "probe_version": SCRIPT_VERSION,
+        "generated_utc": utc_now(),
+        "status": "STARTED",
+        "environment": {
+            "os": platform.platform(),
+            "python": sys.version,
+            "python_executable": sys.executable,
+            "mt5_package_version": getattr(mt5, "__version__", "unknown"),
+        },
+        "terminal": {},
+        "account_summary": {},
+        "symbol_counts": {"total": 0, "visible": 0, "not_visible": 0},
+        "classification_counts": {},
+        "gold_candidates": [],
+        "instrument_examples": [],
+        "tick_results": {},
+        "gold_history": {},
+        "errors": [],
+        "warnings": [],
+        "execution_safety": {
+            "read_only": True,
+            "orders_submitted": False,
+            "trade_functions_called": False,
+            "hidden_symbols_selected": False,
+            "market_watch_changed": False,
+            "password_requested": False,
+        },
+    }
+
+    initialized = False
+    try:
+        ok = mt5.initialize(path=args.terminal)
+        if not ok:
+            report["errors"].append({
+                "stage": "initialize",
+                "message": repr(mt5.last_error())
+            })
+            report["status"] = "FAILED_INITIALIZE"
+            return_code = 2
+        else:
+            initialized = True
+            report["terminal"]["initialize"] = True
+            report["terminal"]["last_error_after_initialize"] = json_safe(mt5.last_error())
+
+            terminal = mt5.terminal_info()
+            version = mt5.version()
+            # Keep operational fields only; omit local filesystem paths from shareable reports.
+            report["terminal"]["info"] = object_dict(terminal, [
+                "connected", "trade_allowed", "tradeapi_disabled", "dlls_allowed",
+                "community_account", "community_connection", "build", "maxbars",
+                "codepage", "ping_last", "name", "company", "language",
+                "retransmission"
+            ])
+            report["terminal"]["version"] = json_safe(version)
+
+            account = mt5.account_info()
+            if account is not None:
+                a = object_dict(account)
+                report["account_summary"] = {
+                    "available": True,
+                    "login_masked": mask_login(a.get("login")),
+                    "server": a.get("server"),
+                    "company": a.get("company"),
+                    "currency": a.get("currency"),
+                    "trade_mode": a.get("trade_mode"),
+                    "account_trade_allowed": a.get("trade_allowed"),
+                    "account_trade_expert": a.get("trade_expert"),
+                }
+            else:
+                report["account_summary"] = {
+                    "available": False,
+                    "last_error": json_safe(mt5.last_error())
+                }
+
+            all_symbols = mt5.symbols_get()
+            if all_symbols is None:
+                report["errors"].append({
+                    "stage": "symbols_get",
+                    "message": repr(mt5.last_error())
+                })
+                all_symbols = []
+
+            snapshots = []
+            for info in all_symbols:
+                s = symbol_snapshot(info)
+                snapshots.append(s)
+
+            visible_symbols = {s["name"] for s in snapshots if s.get("visible") is True}
+            all_names = {s["name"] for s in snapshots if s.get("name")}
+            report["symbol_counts"] = {
+                "total": len(snapshots),
+                "visible": len(visible_symbols),
+                "not_visible": len(all_names - visible_symbols),
+            }
+
+            counts: dict[str, int] = {}
+            for s in snapshots:
+                cat = s["classification"]
+                counts[cat] = counts.get(cat, 0) + 1
+            report["classification_counts"] = dict(sorted(counts.items()))
+
+            gold = [s for s in snapshots if s["classification"] == "precious_metal_gold"]
+            report["gold_candidates"] = [
+                {
+                    "name": s.get("name"),
+                    "visible": s.get("visible"),
+                    "description": s.get("description"),
+                    "path": s.get("path"),
+                    "currency_base": s.get("currency_base"),
+                    "currency_profit": s.get("currency_profit"),
+                    "digits": s.get("digits"),
+                    "trade_mode": s.get("trade_mode"),
+                } for s in gold
+            ]
+
+            examples = []
+            for category in ("currency_or_cfd_pair", "crypto_candidate", "index", "equity", "energy", "other_or_unclassified"):
+                matches = [s for s in snapshots if s["classification"] == category]
+                examples.extend(matches[:8])
+            report["instrument_examples"] = [
+                {
+                    "name": s.get("name"),
+                    "classification": s.get("classification"),
+                    "description": s.get("description"),
+                    "path": s.get("path"),
+                    "visible": s.get("visible"),
+                    "currency_base": s.get("currency_base"),
+                    "currency_profit": s.get("currency_profit"),
+                    "trade_mode": s.get("trade_mode"),
+                } for s in examples
+            ]
+
+            # Tick reads: visible symbols only. No symbol_select() call is made.
+            for s in snapshots:
+                name = s.get("name")
+                if not name:
+                    continue
+                if s.get("visible") is not True:
+                    continue
+                try:
+                    tick = mt5.symbol_info_tick(name)
+                    if tick is None:
+                        report["tick_results"][name] = {
+                            "status": "NO_TICK_RETURNED",
+                            "tick": {},
+                            "last_error": json_safe(mt5.last_error()),
+                        }
+                    else:
+                        td = object_dict(tick)
+                        tick_time = int(td.get("time") or 0)
+                        bid = float(td.get("bid") or 0.0)
+                        ask = float(td.get("ask") or 0.0)
+                        if tick_time <= 0 or bid <= 0 or ask <= 0 or ask < bid:
+                            tick_status = "TICK_RETURNED_BUT_INVALID"
+                        else:
+                            tick_status = "TICK_OK"
+                        report["tick_results"][name] = {
+                            "status": tick_status,
+                            "tick": td,
+                            "time_utc": rate_time_utc(tick_time),
+                            "validation": {
+                                "positive_timestamp": tick_time > 0,
+                                "positive_bid": bid > 0,
+                                "positive_ask": ask > 0,
+                                "ask_not_below_bid": ask >= bid,
+                            },
+                        }
+                except Exception as exc:
+                    report["tick_results"][name] = {
+                        "status": "EXCEPTION",
+                        "reason": repr(exc),
+                    }
+
+            # History target list: all visible gold symbols plus explicit visible symbols.
+            requested_history_names = set(args.history_symbol)
+            history_targets = sorted(
+                {s["name"] for s in gold if s.get("visible") is True}
+                | {n for n in requested_history_names if n in visible_symbols}
+            )
+            for hidden_name in sorted(requested_history_names - visible_symbols):
+                report["warnings"].append(
+                    f"Requested history symbol {hidden_name!r} is not visible; skipped to preserve Market Watch."
+                )
+
+            for symbol in history_targets:
+                symbol_result: dict[str, Any] = {
+                    "visible": True,
+                    "timeframes": {},
+                }
+                for tf_name, (tf_value, tf_seconds) in TIMEFRAMES.items():
+                    symbol_result["timeframes"][tf_name] = {
+                        "requests": fetch_history(symbol, tf_name, tf_value, tf_seconds),
+                        "api_comparison": api_comparison(symbol, tf_value),
+                    }
+                report["gold_history"][symbol] = symbol_result
+
+            # Store the complete metadata inventory in JSON for auditability.
+            report["all_symbol_metadata"] = snapshots
+            report["status"] = "COMPLETED_WITH_ERRORS" if report["errors"] else "COMPLETED"
+            return_code = 1 if report["errors"] else 0
+
+    except Exception as exc:
+        report["errors"].append({
+            "stage": "unexpected_exception",
+            "message": repr(exc),
+            "traceback": traceback.format_exc(),
+        })
+        report["status"] = "FAILED_WITH_EXCEPTION"
+        return_code = 3
+    finally:
+        if initialized:
+            try:
+                mt5.shutdown()
+                report["terminal"]["shutdown_called"] = True
+            except Exception as exc:
+                report["warnings"].append(f"MT5 shutdown exception: {exc!r}")
+
+        report["completed_utc"] = utc_now()
+        try:
+            json_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+            md_path.write_text(build_markdown(report), encoding="utf-8")
+            print("\nMT5 INTELLIGENCE — READ-ONLY PROBE v3.0")
+            print("Status:", report["status"])
+            print("Symbols:", report["symbol_counts"])
+            print("Gold candidates:", [x["name"] for x in report["gold_candidates"]])
+            print("History symbols:", list(report["gold_history"].keys()))
+            print("Errors:", len(report["errors"]))
+            print("JSON:", json_path)
+            print("Markdown:", md_path)
+            print("Orders submitted: False")
+            print("Trading functions called: False")
+            print("Market Watch changed: False")
+        except Exception as exc:
+            print("Could not write report files:", repr(exc))
+            return_code = 4
+
+    return return_code
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
