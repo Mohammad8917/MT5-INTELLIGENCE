@@ -273,12 +273,14 @@
 ###### ۱. مرز مسئولیت و واحد پیام
 
 1. DATA-001 قالب canonical هر دو سوی تبادل را تعریف می‌کند: پیام درخواست و پیام داده/پاسخ. انتخاب IPC، framing، transport، تضمین تحویل، timeout اجرایی، cancellation، reconnect و بازیابی اتصال در DATA-001 انجام نمی‌شود و به IPC-001 ارجاع دارد؛ این جداسازی به معنی حذف قرارداد درخواست/پاسخ نیست.
-2. هر Envelope دقیقاً یک پیام دارد. `message_kind` یکی از REQUEST یا DATA است و `message_type` نوع داده مورد درخواست/حمل‌شده، یعنی CANDLE یا TICK، را مشخص می‌کند. هر رکورد بازار در DATA مستقل است؛ اگر API چند رکورد برگرداند، هر رکورد پس از اعتبارسنجی به DATA Envelope مستقل تبدیل می‌شود. batching در لایه انتقال است و معنای پیام را تغییر نمی‌دهد.
-3. در REQUEST، شیء `request` الزامی و شامل `operation` و `parameters` است؛ `status`، `payload` و `error` وجود ندارند. شکل و قیود parameters هر عملیات باید در تصمیم مالک آن عملیات (برای دریافت کندل/تیک، HIST-001 و TF-001) تعریف شوند؛ DATA-001 نام API یا روش بازیابی تاریخچه را انتخاب نمی‌کند.
-4. در DATA، شیء `request` وجود ندارد و `status` یکی از SUCCESS، NO_DATA یا ERROR است. در SUCCESS، payload متناسب با message_type الزامی و error تهی است؛ در NO_DATA، payload و error هر دو تهی‌اند؛ در ERROR، payload تهی و error الزامی است. NO_DATA نتیجه معتبرِ درخواست بدون داده است و نباید با خطای فنی ادغام شود.
-5. `message_id` برای هر Envelope یکتا است. REQUEST باید correlation_id تهی داشته باشد؛ DATA پاسخ به درخواست باید correlation_id برابر message_id همان REQUEST داشته باشد؛ DATA رویدادی/انتشاری که درخواست متناظر ندارد correlation_id تهی دارد. retry همان Envelope باید همان message_id را حفظ کند. sequence فقط وقتی مقدار منبع/لایه بالاتر با دامنه، یکتایی و reset مشخص دارد ثبت می‌شود؛ تولید شمارنده ساختگی ممنوع است.
-6. `source` در REQUEST منبع بازارِ مورد درخواست و در DATA منبع واقعی داده است؛ platform، broker، server و symbol دقیق باید در صورت معلوم‌بودن ثبت شوند. هویت فرستنده/گیرنده transport و framing متعلق به IPC-001 است و نباید با هویت منبع بازار مخلوط شود.
-7. فیلدهای الزامی/ممنوع و قواعد شرطی هر message_kind باید در schema ماشین‌خوان نهایی مشخص شوند. فیلد ناشناخته نباید بی‌صدا به‌عنوان فیلد شناخته‌شده تفسیر شود؛ سیاست رد/نگهداری فیلد افزوده تا تصویب سازگاری نسخه باز است.
+2. هر Envelope دقیقاً یک پیام دارد. `message_kind` یکی از REQUEST، DATA یا RESULT است و `message_type` نوع داده مورد درخواست/حمل‌شده، یعنی CANDLE یا TICK، را مشخص می‌کند. هر رکورد بازار در DATA مستقل است؛ اگر API چند رکورد برگرداند، هر رکورد پس از اعتبارسنجی به DATA Envelope مستقل تبدیل می‌شود. batching در لایه انتقال است و معنای رکورد را تغییر نمی‌دهد.
+3. در REQUEST، شیء `request` الزامی و شامل `operation` و `parameters` است؛ `status`، `payload`، `operation_result` و `error` وجود ندارند. شکل و قیود parameters هر عملیات باید در تصمیم مالک آن عملیات (برای دریافت کندل/تیک، HIST-001 و TF-001) تعریف شوند؛ DATA-001 نام API یا روش بازیابی تاریخچه را انتخاب نمی‌کند.
+4. در DATA، هر Envelope دقیقاً یک رکورد معتبر CANDLE یا TICK را در `payload` حمل می‌کند؛ `status=SUCCESS` و `error=null` الزامی است. DATA می‌تواند پاسخ داده‌ای یک REQUEST (با correlation_id برابر message_id درخواست) یا رویداد مستقل (correlation_id تهی) باشد. DATA به‌تنهایی پایان موفق/کامل عملیات چندرکوردی را اثبات نمی‌کند.
+5. در RESULT، `operation_result` الزامی و `payload` و `request` وجود ندارند. status یکی از SUCCESS، NO_DATA، PARTIAL، UNKNOWN یا ERROR است؛ error برای PARTIAL، UNKNOWN و ERROR الزامی و برای SUCCESS/NO_DATA تهی است. RESULT پاسخ پایانی یک REQUEST است و correlation_id آن باید برابر message_id درخواست باشد. NO_DATA یعنی عملیات کامل شده ولی رکوردی تولید نشده؛ PARTIAL یعنی بخشی از خروجی معتبر است اما دامنه درخواست کامل نشده یا رکوردی رد/فیلتر شده؛ UNKNOWN یعنی کامل‌بودن دامنه با شواهد موجود قابل اثبات نیست؛ ERROR یعنی عملیات بدون خروجی معتبر قابل استفاده شکست خورده است.
+6. جریان پاسخ به REQUEST شامل صفر یا چند DATA و دقیقاً یک RESULT پایانی است. برای خروجی تک‌رکوردی نیز RESULT پایانی لازم است. SUCCESS فقط وقتی مجاز است که completeness برابر COMPLETE و شمارش/حسابداری رکوردها سازگار باشد؛ NO_DATA فقط با صفر رکورد منبع و صفر رکورد منتشرشده/ردشده؛ PARTIAL فقط با شواهد خروجی ناقص یا رد/فیلتر؛ UNKNOWN وقتی completeness قابل اثبات نیست؛ ERROR وقتی هیچ DATA معتبر منتشر نشده و عملیات شکست خورده است. جزئیات تعیین کامل‌بودن تاریخچه و صفحه‌بندی متعلق به HIST-001/HIST-002 است.
+7. `message_id` برای هر Envelope یکتا است. REQUEST باید correlation_id تهی داشته باشد؛ DATA پاسخ به درخواست باید correlation_id برابر message_id همان REQUEST داشته باشد؛ DATA رویدادی/انتشاری correlation_id تهی دارد؛ RESULT پاسخ پایانی correlation_id اجباری برابر درخواست دارد. retry همان Envelope باید همان message_id را حفظ کند. sequence فقط وقتی مقدار منبع/لایه بالاتر با دامنه، یکتایی و reset مشخص دارد ثبت می‌شود؛ تولید شمارنده ساختگی ممنوع است.
+8. `source` در REQUEST منبع بازارِ مورد درخواست و در DATA/RESULT منبع واقعی داده/عملیات است؛ platform، broker، server و symbol دقیق باید در صورت معلوم‌بودن ثبت شوند. هویت فرستنده/گیرنده transport و framing متعلق به IPC-001 است و نباید با هویت منبع بازار مخلوط شود.
+9. فیلدهای الزامی/ممنوع و قواعد شرطی هر message_kind باید در schema ماشین‌خوان نهایی مشخص شوند. فیلد ناشناخته نباید بی‌صدا به‌عنوان فیلد شناخته‌شده تفسیر شود؛ سیاست رد/نگهداری فیلد افزوده تا تصویب سازگاری نسخه باز است.
 
 ###### ۱الف. شکل پیام REQUEST و تطبیق پاسخ
 
@@ -309,11 +311,56 @@
 }
 ```
 
-- پاسخ باید message_kind برابر DATA، message_type متناظر با درخواست و correlation_id دقیقاً برابر message_id درخواست داشته باشد؛ message_id پاسخ مستقل و یکتا است.
-- پاسخ SUCCESS شامل payload است؛ پاسخ NO_DATA فاقد payload و error است؛ پاسخ ERROR فاقد payload و دارای error است.
-- DATA بدون correlation_id فقط برای رویداد/انتشار مستقل مجاز است. correlation_id نباید با شناسه پیام، sequence یا شناسه رویداد بازار یکی فرض شود.
+- پس از درخواست، صفر یا چند DATA رکوردی با message_kind=DATA و correlation_id برابر message_id درخواست ارسال می‌شود؛ سپس دقیقاً یک RESULT پایانی با همان correlation_id ارسال می‌شود. message_id هر DATA و RESULT مستقل و یکتا است.
+- DATA فقط یک رکورد معتبر دارد و status=SUCCESS است؛ این status فقط اعتبار همان رکورد را نشان می‌دهد، نه تکمیل کل درخواست.
+- RESULT دارای operation_result است و وضعیت نهایی عملیات را اعلام می‌کند: SUCCESS، NO_DATA، PARTIAL، UNKNOWN یا ERROR. پیام RESULT پایانی است و بعد از آن DATA دیگری برای همان درخواست مجاز نیست.
+- DATA بدون correlation_id فقط برای رویداد/انتشار مستقل مجاز است؛ RESULT بدون correlation_id ممنوع است. correlation_id نباید با شناسه پیام، sequence یا شناسه رویداد بازار یکی فرض شود.
 - `received_at_utc` در DATA زمان دریافت داده از منبع بازار توسط گردآورنده canonical است، نه زمان دریافت IPC توسط مصرف‌کننده. زمان‌های دریافت/ارسال transport در لایه IPC و telemetry ثبت می‌شوند؛ این قرارداد آن‌ها را با زمان بازار مخلوط نمی‌کند.
 - برای REQUEST، زمان ایجاد/ارسال و deadline اجرایی در قرارداد transport/IPC ثبت می‌شود؛ زمان دریافت منبع بازار در پاسخ DATA ثبت می‌شود. اگر زمان ایجاد درخواست برای audit لازم باشد، فیلد `requested_at_utc` باید در schema نهایی تعریف شود و نباید از `received_at_utc` استنتاج شود.
+
+###### ۱ب. نتیجه پایانی عملیات و حسابداری کامل‌بودن
+
+برای درخواست‌هایی که ممکن است چند رکورد تولید کنند، DATAهای مستقل به‌تنهایی نشان نمی‌دهند که دریافت تمام شده یا داده‌ای از دست رفته است. بنابراین هر REQUEST باید با یک RESULT پایانی بسته شود.
+
+نمونه RESULT برای دریافت تاریخچه:
+
+```json
+{
+  "schema_version": "1.0.0",
+  "message_id": "uuid-result",
+  "correlation_id": "uuid-request",
+  "message_kind": "RESULT",
+  "message_type": "CANDLE",
+  "sequence": null,
+  "source": {
+    "platform": "MetaTrader5",
+    "broker": "broker-name",
+    "server": "broker-server-name",
+    "symbol": "XAUUSD."
+  },
+  "status": "PARTIAL",
+  "operation_result": {
+    "completeness": "PARTIAL",
+    "requested_count": "1000",
+    "source_received_count": "681",
+    "published_count": "681",
+    "rejected_count": "0",
+    "filtered_count": "0"
+  },
+  "error": {
+    "code": "HISTORY_LIMIT_OR_INCOMPLETE",
+    "message": "The requested result set was not fully established.",
+    "retryable": false
+  }
+}
+```
+
+- شمارش‌ها رشته صحیح ده‌دهی نامنفی هستند تا در مصرف‌کننده‌های مختلف از دقت integer کاسته نشود؛ اگر تعداد درخواستی برای عملیات قابل تعریف نیست، `requested_count=null` مجاز است.
+- `source_received_count` تعداد رکوردهای خام برگشتی از منبع، `published_count` تعداد DATAهای معتبر منتشرشده، `rejected_count` تعداد رکوردهای نامعتبر ردشده و `filtered_count` تعداد رکوردهای کنارگذاشته‌شده طبق قاعده صریح است. در صورت وجود همه مقادیر، باید رابطه `source_received_count = published_count + rejected_count + filtered_count` برقرار باشد؛ هر اختلاف باید با شمارنده/دلیل جداگانه توضیح داده شود و حذف بی‌ردپا ممنوع است.
+- `completeness` یکی از COMPLETE، PARTIAL یا UNKNOWN است. SUCCESS فقط با COMPLETE؛ NO_DATA فقط با COMPLETE و صفر بودن source_received_count/published_count/rejected_count/filtered_count؛ PARTIAL با شواهد ناقص‌بودن یا وجود رد/فیلتر؛ UNKNOWN وقتی شواهد برای تعیین کامل‌بودن کافی نیستند. ERROR فقط وقتی مجاز است که عملیات شکست خورده و هیچ DATA معتبر منتشر نشده باشد.
+- در عملیات range-based، requested_count ممکن است null باشد؛ نبود تعداد مورد انتظار به‌تنهایی اثبات کامل‌بودن نیست. معیار تشخیص پایان/صفحه بعد/محدودیت منبع در HIST-001 و کیفیت/کفایت در HIST-002 تعیین می‌شود.
+- هر RESULT دقیقاً یک بار پایان منطقی همان درخواست را اعلام می‌کند. اگر اتصال پیش از RESULT قطع شود، مصرف‌کننده باید عملیات را ناقص/نامعلوم تلقی کند؛ نبود RESULT هرگز به‌عنوان SUCCESS تفسیر نمی‌شود. retry و recovery در سطح transport به IPC-001 مربوط است.
+- نتیجه PARTIAL یا UNKNOWN نباید در مصرف‌کننده به SUCCESS ارتقا یابد و نباید به‌عنوان تاریخچه کامل وارد تحلیل قطعی شود.
 
 ###### ۲. نمایش قیمت و جلوگیری از اتلاف دقت
 
