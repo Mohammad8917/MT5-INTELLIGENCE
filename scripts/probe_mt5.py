@@ -1,5 +1,3 @@
-#!/usr/bin/env python
-# -*- coding: utf-8 -*-
 """
 MT5 INTELLIGENCE - READ-ONLY DIAGNOSTIC PROBE
 Version: 3.1
@@ -17,33 +15,32 @@ Safety:
 - Does NOT call trading functions.
 - Does NOT select hidden symbols or change Market Watch.
 - Does NOT request or print account passwords.
-- Masks account login in reports.
+- Omits account identifiers and account-specific settings from reports.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import numbers
 import os
 import platform
-import hashlib
 import re
 import stat
+import sys
 import tempfile
 import uuid
-import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 try:
     import MetaTrader5 as mt5
-except Exception as exc:
+except Exception as exc:  # noqa: BLE001 - sanitize all import-time binding failures
     print("ERROR: Cannot import MetaTrader5 package:", type(exc).__name__)
     raise SystemExit(2)
-
 
 SCRIPT_VERSION = "3.1"
 TIMEFRAMES = {
@@ -57,7 +54,7 @@ HISTORY_REQUESTS = [1000, 10000, 100000, 300000]
 
 
 def utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def prepare_output_directory(path: str | Path) -> Path:
@@ -101,7 +98,7 @@ def safe_error(value: Any) -> dict[str, Any]:
         parts = tuple(value)
         code = int(parts[0]) if parts else None
         return {"code": code}
-    except Exception:
+    except Exception:  # noqa: BLE001 - malformed MT5 error objects must fail closed
         return {"code": None}
 
 
@@ -109,21 +106,12 @@ def safe_exception(exc: BaseException) -> dict[str, str]:
     return {"type": type(exc).__name__}
 
 
-def mask_login(login: Any) -> str | None:
-    if login is None:
-        return None
-    s = str(login)
-    if len(s) <= 4:
-        return "*" * len(s)
-    return "*" * (len(s) - 4) + s[-4:]
-
-
 def object_dict(obj: Any, fields: list[str] | None = None) -> dict[str, Any]:
     if obj is None:
         return {}
     try:
         raw = obj._asdict()
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - sanitize arbitrary MT5 record failures
         return {"_serialization_error": type(exc).__name__}
     if fields is not None:
         raw = {k: raw.get(k) for k in fields if k in raw}
@@ -137,7 +125,6 @@ def classify_symbol(info: Any) -> str:
     path = str(d.get("path") or "").lower()
     base = str(d.get("currency_base") or "").upper()
     profit = str(d.get("currency_profit") or "").upper()
-    calc = str(d.get("trade_calc_mode") or "").lower()
 
     # Classify spot metals conservatively. Do not mistake share names such as
     # Goldman Sachs (GS) or gold-backed ETFs (GLD) for broker spot-metal symbols.
@@ -182,14 +169,14 @@ def symbol_snapshot(info: Any) -> dict[str, Any]:
 def strict_integer(value: Any) -> int:
     """Accept integral numeric scalars only; never truncate floats or parse strings."""
     if isinstance(value, bool) or not isinstance(value, numbers.Integral):
-        raise ValueError("non_integral_value")
+        raise TypeError("non_integral_value")
     return int(value)
 
 
 def strict_real(value: Any) -> float:
     """Accept finite real numeric scalars only; reject bools and numeric strings."""
     if isinstance(value, bool) or not isinstance(value, numbers.Real):
-        raise ValueError("non_real_value")
+        raise TypeError("non_real_value")
     result = float(value)
     if not math.isfinite(result):
         raise ValueError("non_finite_real_value")
@@ -365,7 +352,7 @@ def fetch_history(symbol: str, tf_name: str, tf_value: int, tf_seconds: int) -> 
             results[str(count)] = analyze_rates(rates, tf_seconds)
             results[str(count)]["requested"] = count
             results[str(count)]["api_last_error"] = safe_error(mt5.last_error())
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - MT5 API exceptions are sanitized
             results[str(count)] = {
                 "requested": count,
                 "exception": safe_exception(exc),
@@ -502,7 +489,7 @@ def _write_fsynced_temp(directory: Path, final_name: str, payload: bytes) -> Pat
             stream.flush()
             os.fsync(stream.fileno())
         return temp_path
-    except Exception:
+    except Exception:  # noqa: BLE001 - remove partial temp files for every write failure
         temp_path.unlink(missing_ok=True)
         raise
 
@@ -636,7 +623,7 @@ def write_report_artifacts(
         if directory_fsync == "completed":
             _fsync_directory(directory)
         return manifest
-    except Exception:
+    except Exception:  # noqa: BLE001 - rollback partial artifact publication on every failure
         for path in temporary + reserved:
             try:
                 path.unlink(missing_ok=True)
@@ -661,7 +648,7 @@ def main() -> int:
     except (OSError, ValueError) as exc:
         print("Could not prepare report directory:", type(exc).__name__)
         return 4
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S_%f") + "_" + uuid.uuid4().hex[:8]
+    stamp = datetime.now(UTC).strftime("%Y%m%d_%H%M%S_%f") + "_" + uuid.uuid4().hex[:8]
     json_path = output_dir / f"mt5_probe_v3_{stamp}.json"
     md_path = output_dir / f"mt5_probe_v3_{stamp}.md"
     manifest_path = output_dir / f"mt5_probe_v3_{stamp}.manifest.json"
@@ -873,7 +860,7 @@ def main() -> int:
                                 "symbol": name,
                                 "reason": {"failed_checks": reasons},
                             })
-                except Exception as exc:
+                except Exception as exc:  # noqa: BLE001 - sanitize arbitrary MT5 tick failures
                     report["tick_results"][name] = {
                         "status": "EXCEPTION",
                         "reason": safe_exception(exc),
@@ -950,7 +937,7 @@ def main() -> int:
             report["status"] = "COMPLETED_WITH_ERRORS" if report["errors"] else "COMPLETED"
             return_code = 1 if report["errors"] else 0
 
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - final fail-closed boundary; only type is reported
         report["errors"].append({
             "stage": "unexpected_exception",
             "message": safe_exception(exc),
@@ -962,7 +949,7 @@ def main() -> int:
             try:
                 mt5.shutdown()
                 report["terminal"]["shutdown_called"] = True
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - sanitize arbitrary MT5 shutdown failures
                 report["errors"].append({
                     "stage": "shutdown",
                     "reason": safe_exception(exc),
@@ -985,7 +972,7 @@ def main() -> int:
             print("Orders submitted: False")
             print("Trading functions called: False")
             print("Market Watch changed: False")
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - filesystem/serialization failures are sanitized
             for tmp_path in (json_path.with_suffix(json_path.suffix + ".tmp"),
                              md_path.with_suffix(md_path.suffix + ".tmp"),
                              manifest_path.with_suffix(manifest_path.suffix + ".tmp")):

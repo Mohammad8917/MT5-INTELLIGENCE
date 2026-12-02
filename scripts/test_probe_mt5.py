@@ -1,7 +1,7 @@
 """Offline unit tests for the MT5 probe; no terminal or network access required."""
-import importlib.util
 import contextlib
 import hashlib
+import importlib.util
 import io
 import json
 import math
@@ -10,10 +10,10 @@ import random
 import sys
 import tempfile
 import types
-from fractions import Fraction
 import unittest
-from unittest.mock import patch
+from fractions import Fraction
 from pathlib import Path
+from unittest.mock import patch
 
 
 FAKE_MT5 = types.ModuleType("MetaTrader5")
@@ -67,9 +67,8 @@ def rate(**overrides):
 class ProbeValidationTests(unittest.TestCase):
     def test_strict_integer_rejects_fractional_and_string_values(self):
         for value in (1.5, "12", True, float("nan")):
-            with self.subTest(value=value):
-                with self.assertRaises(ValueError):
-                    probe.strict_integer(value)
+            with self.subTest(value=value), self.assertRaises(TypeError):
+                probe.strict_integer(value)
 
     def test_valid_integral_fields_are_preserved(self):
         result = probe.analyze_rates([rate()], 60)
@@ -96,9 +95,8 @@ class ProbeValidationTests(unittest.TestCase):
 
     def test_nonfinite_and_boolean_real_values_are_rejected(self):
         for value in (True, False, "12.5", math.nan, math.inf, -math.inf):
-            with self.subTest(value=value):
-                with self.assertRaises(ValueError):
-                    probe.strict_real(value)
+            with self.subTest(value=value), self.assertRaises((TypeError, ValueError)):
+                probe.strict_real(value)
         self.assertEqual(probe.strict_real(12), 12.0)
         self.assertEqual(probe.strict_real(12.5), 12.5)
 
@@ -172,9 +170,8 @@ class ProbeValidationTests(unittest.TestCase):
 
     def test_tick_real_validation_rejects_bool_and_numeric_strings(self):
         for value in (True, False, "1.25", math.nan, math.inf):
-            with self.subTest(value=value):
-                with self.assertRaises(ValueError):
-                    probe.strict_real(value)
+            with self.subTest(value=value), self.assertRaises((TypeError, ValueError)):
+                probe.strict_real(value)
 
     def test_main_initialize_failure_runs_full_error_and_artifact_path(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -424,9 +421,8 @@ class ProbeValidationTests(unittest.TestCase):
                     raise OSError("simulated publication failure")
                 return real_replace(src, dst)
 
-            with patch.object(probe.os, "replace", side_effect=fail_second_replace):
-                with self.assertRaises(OSError):
-                    probe.write_report_artifacts(report, jp, mp, manifest_path)
+            with patch.object(probe.os, "replace", side_effect=fail_second_replace), self.assertRaises(OSError):
+                probe.write_report_artifacts(report, jp, mp, manifest_path)
             self.assertFalse(jp.exists())
             self.assertFalse(mp.exists())
             self.assertFalse(manifest_path.exists())

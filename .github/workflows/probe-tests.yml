@@ -40,15 +40,20 @@ jobs:
         run: coverage report -m
 
   secret-scan:
-    name: Full-history secret scan
+    name: Full-history secret scan / every fetched ref
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           fetch-depth: 0
-          persist-credentials: false
-      - name: Scan repository history
-        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITLEAKS_ENABLE_COMMENTS: "false"
+      - name: Fetch all pull-request head refs
+        run: git fetch --force origin '+refs/pull/*/head:refs/remotes/pull/*'
+      - name: Record scanned history scope
+        run: |
+          echo "Reachable commits: $(git rev-list --all --count)"
+          echo "Fetched refs: $(git for-each-ref --format='%(refname)' | wc -l)"
+      - name: Scan every reachable commit on every fetched ref
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/repo:ro" \
+            ghcr.io/gitleaks/gitleaks:v8.30.1 \
+            git --redact --exit-code 1 --log-opts="--full-history --all" /repo
