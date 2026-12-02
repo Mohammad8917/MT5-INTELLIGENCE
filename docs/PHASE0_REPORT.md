@@ -814,3 +814,17 @@ SHA شاخه main هنگام این بازبینی همچنان `ab9429d058a3cf8
 - Run push: `46908129153` — SUCCESS.
 - Run pull_request: `46908144689` — SUCCESS.
 - Compile موفق و 18 تست unittest با نتیجه OK.
+
+
+### 18.8 خطای serialization اشیای MT5 — 2026-12-02
+
+بازبینی مسیرهای خطا نشان داد `object_dict` در صورت شکست `_asdict()` فقط marker داخلی برمی‌گرداند و بعضی callerها ممکن بود داده را همچنان موجود فرض کنند. اصلاح انجام‌شده:
+- شکست serialization در `terminal_info` و `account_info` به خطای صریح تبدیل می‌شود؛ حساب در این حالت available گزارش نمی‌شود.
+- رکورد نمادی که metadata آن serialize نمی‌شود از inventory پذیرفته‌شده کنار گذاشته و خطا ثبت می‌شود.
+- شکست serialization یک Tick با وضعیت مستقل `TICK_SERIALIZATION_ERROR` گزارش می‌شود.
+- متن Exception یا جزئیات حساس در artifact وارد نمی‌شود؛ فقط نوع خطا ثبت می‌شود.
+
+آزمون main-level برای هر چهار مسیر اضافه شد. شاهد CI روی کد و تست:
+- Commit: `43b3be50a885e1e13b3d04e9467d4582a4024211`
+- Run push: `46908524894` — SUCCESS.
+- Compile موفق و 19 تست unittest با نتیجه OK.
