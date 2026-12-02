@@ -349,7 +349,8 @@ def build_markdown(report: dict[str, Any]) -> str:
     lines.append("## 7. Errors and warnings")
     if report["errors"]:
         for e in report["errors"]:
-            lines.append(f"- **ERROR** `{e.get('stage')}`: {e.get('message')}")
+            detail = e.get("message", e.get("reason"))
+            lines.append(f"- **ERROR** `{e.get('stage')}`: {detail}")
     else:
         lines.append("- No fatal probe errors recorded.")
     if report["warnings"]:
