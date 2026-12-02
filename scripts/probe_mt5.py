@@ -386,6 +386,44 @@ def build_markdown(report: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def write_report_artifacts(
+    report: dict[str, Any],
+    json_path: Path,
+    md_path: Path,
+    manifest_path: Path,
+) -> dict[str, str]:
+    """Publish a JSON/Markdown pair; the manifest is the only commit marker."""
+    json_tmp = json_path.with_suffix(json_path.suffix + ".tmp")
+    md_tmp = md_path.with_suffix(md_path.suffix + ".tmp")
+    manifest_tmp = manifest_path.with_suffix(manifest_path.suffix + ".tmp")
+    try:
+        payload = json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False)
+        json_tmp.write_text(payload, encoding="utf-8")
+        md_tmp.write_text(build_markdown(report), encoding="utf-8")
+        os.replace(json_tmp, json_path)
+        os.replace(md_tmp, md_path)
+
+        manifest = {
+            "schema": "mt5_probe_artifact_manifest/1",
+            "json_file": json_path.name,
+            "json_sha256": hashlib.sha256(json_path.read_bytes()).hexdigest(),
+            "markdown_file": md_path.name,
+            "markdown_sha256": hashlib.sha256(md_path.read_bytes()).hexdigest(),
+        }
+        manifest_tmp.write_text(
+            json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        os.replace(manifest_tmp, manifest_path)
+        return manifest
+    except Exception:
+        for tmp_path in (json_tmp, md_tmp, manifest_tmp):
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+        raise
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Read-only detailed MT5 diagnostic probe")
     parser.add_argument("--terminal", default=r"C:\Program Files\MetaTrader 5\terminal64.exe",
@@ -663,24 +701,7 @@ def main() -> int:
             report["status"] = "COMPLETED_WITH_WARNINGS"
         report["completed_utc"] = utc_now()
         try:
-            json_tmp = json_path.with_suffix(json_path.suffix + ".tmp")
-            md_tmp = md_path.with_suffix(md_path.suffix + ".tmp")
-            payload = json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False)
-            json_tmp.write_text(payload, encoding="utf-8")
-            md_tmp.write_text(build_markdown(report), encoding="utf-8")
-            os.replace(json_tmp, json_path)
-            os.replace(md_tmp, md_path)
-            # The manifest is the commit marker: consumers must ignore pairs without it.
-            manifest = {
-                "schema": "mt5_probe_artifact_manifest/1",
-                "json_file": json_path.name,
-                "json_sha256": hashlib.sha256(json_path.read_bytes()).hexdigest(),
-                "markdown_file": md_path.name,
-                "markdown_sha256": hashlib.sha256(md_path.read_bytes()).hexdigest(),
-            }
-            manifest_tmp = manifest_path.with_suffix(manifest_path.suffix + ".tmp")
-            manifest_tmp.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
-            os.replace(manifest_tmp, manifest_path)
+            write_report_artifacts(report, json_path, md_path, manifest_path)
             print("\nMT5 INTELLIGENCE — READ-ONLY PROBE v3.1")
             print("Status:", report["status"])
             print("Symbols:", report["symbol_counts"])
