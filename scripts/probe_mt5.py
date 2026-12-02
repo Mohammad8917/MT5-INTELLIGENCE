@@ -399,7 +399,6 @@ def main() -> int:
         "environment": {
             "os": platform.platform(),
             "python": sys.version,
-            "python_executable": "omitted",
             "mt5_package_version": getattr(mt5, "__version__", "unknown"),
         },
         "terminal": {},
@@ -582,13 +581,23 @@ def main() -> int:
                     "timeframes": {},
                 }
                 for tf_name, (tf_value, tf_seconds) in TIMEFRAMES.items():
+                    requests = fetch_history(symbol, tf_name, tf_value, tf_seconds)
                     symbol_result["timeframes"][tf_name] = {
-                        "requests": fetch_history(symbol, tf_name, tf_value, tf_seconds),
+                        "requests": requests,
                         "api_comparison": {
                             "status": "not_run_time_basis_unverified",
                             "note": "Cross-API datetime comparison is deferred until the project confirms the timestamp mapping contract."
                         },
                     }
+                    for requested_count, result in requests.items():
+                        if "exception" in result or "error" in result:
+                            report["errors"].append({
+                                "stage": "history",
+                                "symbol": symbol,
+                                "timeframe": tf_name,
+                                "requested": requested_count,
+                                "reason": result.get("exception", result.get("error")),
+                            })
                 report["gold_history"][symbol] = symbol_result
 
             # Store the complete metadata inventory in JSON for auditability.
