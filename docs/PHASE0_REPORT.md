@@ -781,3 +781,22 @@ SHA شاخه main هنگام این بازبینی همچنان `ab9429d058a3cf8
 - نتیجه: SUCCESS در هر دو مرحله Compile و Offline unit tests؛ 11 تست با نتیجه OK اجرا شدند.
 
 بنابراین شواهد CI به آخرین تغییرات سورس Probe متصل است. تغییرات مستندات پس از آن، فقط همین گزارش و توضیح PR را به‌روزرسانی می‌کنند و کد/تست‌ها را تغییر نمی‌دهند.
+
+
+### 18.6 اصلاح سخت‌گیرانه نوع قیمت و آزمون یکپارچه چرخه Probe — 2026-12-02
+
+بازبینی مجدد HEAD شماره `40fb612` یک نقص واقعی پیدا کرد: تبدیل OHLC با `float()` رشته عددی و Boolean را می‌پذیرفت. همان الگوی Boolean-as-number در اعتبارسنجی Tick نیز وجود داشت.
+
+اصلاح در commit `e6ccf80d09ae07c6db7e8e01db61056d6c7cc8e6`:
+- helper مستقل `strict_real` اضافه شد؛ فقط scalarهای `numbers.Real` غیر Boolean و finite را می‌پذیرد.
+- چهار قیمت OHLC با `strict_real` اعتبارسنجی می‌شوند؛ رشته عددی، Boolean، NaN و Infinity رد می‌شوند.
+- bid/ask در Tick نیز از همان helper استفاده می‌کنند؛ Boolean و رشته دیگر به‌عنوان قیمت پذیرفته نمی‌شوند.
+- علت رد نوع/عدد نامعتبر در شمارنده‌های کنترل‌شده ثبت می‌شود.
+
+آزمون یکپارچه در commit نهایی `3c80d9cb4e52199d15a2e2d6ad396818ddb7d4c1`:
+- مسیر کامل `main()` با MT5 mock موفق اجرا شد: initialize، terminal/account، inventory نماد، Tick، پنج timeframe تاریخچه، shutdown، JSON/Markdown/manifest.
+- دو Tick نامعتبر (Boolean و رشته عددی) در مسیر اصلی به‌عنوان invalid تشخیص داده شدند؛ Tick معتبر پذیرفته شد.
+- مسیر شکست initialize و مسیر پاسخ‌های None در APIها به‌همراه شکست shutdown نیز از طریق main-level test اجرا شدند.
+- اطلاعات ساختگی Server/Company حساب در artifact منتشر نشد.
+
+**شاهد CI روی HEAD نهایی کد و تست:** GitHub Actions runهای `46907649525` (push) و `46907666289` (pull_request) هر دو SUCCESS هستند. Compile موفق و 17 تست unittest با نتیجه OK اجرا شدند. این‌ها آزمون‌های آفلاین و Mock هستند؛ اجرای واقعی Windows/MetaTrader5 را جایگزین نمی‌کنند.
