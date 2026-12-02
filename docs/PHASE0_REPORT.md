@@ -800,3 +800,17 @@ SHA شاخه main هنگام این بازبینی همچنان `ab9429d058a3cf8
 - اطلاعات ساختگی Server/Company حساب در artifact منتشر نشد.
 
 **شاهد CI روی HEAD نهایی کد و تست:** GitHub Actions runهای `46907649525` (push) و `46907666289` (pull_request) هر دو SUCCESS هستند. Compile موفق و 17 تست unittest با نتیجه OK اجرا شدند. این‌ها آزمون‌های آفلاین و Mock هستند؛ اجرای واقعی Windows/MetaTrader5 را جایگزین نمی‌کنند.
+
+
+### 18.7 پوشش مستقیم خطاهای History API — 2026-12-02
+
+یک تست مستقیم برای `fetch_history` اضافه شد تا سه پاسخ واقعی‌نما از هم تفکیک شوند:
+- `copy_rates_from_pos` با خروجی None و last_error غیرصفر: `api_error` با فقط کد خطا.
+- Exception هنگام فراخوانی API: ثبت نوع Exception بدون متن حساس.
+- پاسخ آرایه خالی: `empty_successful_response` و نه خطای API.
+
+شاهد CI روی کد و تست جاری:
+- HEAD کد/تست: `d2da1774b796a25eebe26eaa851ce4d1063d86f7`
+- Run push: `46908129153` — SUCCESS.
+- Run pull_request: `46908144689` — SUCCESS.
+- Compile موفق و 18 تست unittest با نتیجه OK.
