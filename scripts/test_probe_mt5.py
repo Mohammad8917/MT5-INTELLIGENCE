@@ -16,7 +16,6 @@ from fractions import Fraction
 from pathlib import Path
 from unittest.mock import patch
 
-
 FAKE_MT5 = types.ModuleType("MetaTrader5")
 for _name in ("W1", "H4", "H2", "H1", "M15"):
     setattr(FAKE_MT5, f"TIMEFRAME_{_name}", _name)
