@@ -155,8 +155,7 @@ class ProbeValidationTests(unittest.TestCase):
                          trade_allowed=False, trade_expert=False,
                          server="PRIVATE-BROKER-SERVER", company="PRIVATE-BROKER")
         with tempfile.TemporaryDirectory() as tmp:
-            with patch.object(sys, "argv", ["probe_mt5.py", "--output-dir", tmp]), \\
-                 patch.multiple(
+            with patch.object(sys, "argv", ["probe_mt5.py", "--output-dir", tmp]), patch.multiple(
                     probe.mt5,
                     initialize=lambda **kwargs: True,
                     terminal_info=lambda: terminal,
