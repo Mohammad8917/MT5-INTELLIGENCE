@@ -257,50 +257,6 @@ def fetch_history(symbol: str, tf_name: str, tf_value: int, tf_seconds: int) -> 
     return results
 
 
-def api_comparison(symbol: str, tf_value: int) -> dict[str, Any]:
-    """Compare the same recent window through three MT5 history APIs."""
-    try:
-        base = mt5.copy_rates_from_pos(symbol, tf_value, 0, 500)
-        if base is None or len(base) == 0:
-            return {"status": "no_base_data", "last_error": safe_error(mt5.last_error())}
-
-        first_epoch = int(base[0]["time"])
-        last_epoch = int(base[-1]["time"])
-        dt_from = datetime.fromtimestamp(first_epoch, timezone.utc)
-        dt_to = datetime.fromtimestamp(last_epoch, timezone.utc)
-
-        by_from = mt5.copy_rates_from(symbol, tf_value, dt_to, 500)
-        by_range = mt5.copy_rates_range(symbol, tf_value, dt_from, dt_to)
-
-        def signature(arr: Any) -> list[tuple]:
-            if arr is None:
-                return []
-            return [
-                (int(x["time"]), float(x["open"]), float(x["high"]),
-                 float(x["low"]), float(x["close"]), int(x["tick_volume"]))
-                for x in arr
-            ]
-
-        s_base = signature(base)
-        s_from = signature(by_from)
-        s_range = signature(by_range)
-        return {
-            "requested_bars": 500,
-            "base_returned": len(s_base),
-            "from_returned": len(s_from),
-            "range_returned": len(s_range),
-            "base_equals_from": s_base == s_from,
-            "base_equals_range": s_base == s_range,
-            "first_epoch_seconds": first_epoch,
-            "last_epoch_seconds": last_epoch,
-            "time_basis": "raw MT5 epoch seconds; UTC interpretation not asserted",
-            "last_error_after_comparison": safe_error(mt5.last_error()),
-            "note": "Comparison covers only this returned 500-bar window; it does not prove all API edge cases equivalent."
-        }
-    except Exception as exc:
-        return {"status": "exception", "exception": safe_exception(exc)}
-
-
 def build_markdown(report: dict[str, Any]) -> str:
     lines = []
     lines.append("# MT5 INTELLIGENCE — READ-ONLY PROBE REPORT")
