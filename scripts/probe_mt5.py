@@ -25,8 +25,11 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import numbers
 import os
 import platform
+import hashlib
+import uuid
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -142,25 +145,27 @@ def classify_symbol(info: Any) -> str:
 
 
 def symbol_snapshot(info: Any) -> dict[str, Any]:
+    # Explicit public-report allowlist: omit broker-specific descriptions, paths,
+    # ISINs, contract details and other potentially identifying metadata.
     fields = [
-        "name", "description", "path", "isin", "currency_base",
-        "currency_profit", "currency_margin", "digits", "point",
-        "spread", "visible", "select", "trade_mode", "trade_calc_mode",
-        "chart_mode", "volume_min", "volume_max", "volume_step",
-        "session_deals", "session_buy_orders", "session_sell_orders",
-        "trade_contract_size", "trade_tick_size", "trade_tick_value",
-        "trade_stops_level", "trade_freeze_level", "expiration_time",
-        "start_time", "subscription_delay"
+        "name", "currency_base", "currency_profit", "digits", "point",
+        "spread", "visible", "trade_mode"
     ]
     d = object_dict(info, fields)
     d["classification"] = classify_symbol(info)
     return d
 
 
+def strict_integer(value: Any) -> int:
+    """Accept integral numeric scalars only; never truncate floats or parse strings."""
+    if isinstance(value, bool) or not isinstance(value, numbers.Integral):
+        raise ValueError("non_integral_value")
+    return int(value)
+
+
 def valid_epoch_seconds(value: Any) -> bool:
     try:
-        number = float(value)
-        return math.isfinite(number) and number > 0
+        return strict_integer(value) > 0
     except (TypeError, ValueError, OverflowError):
         return False
 
@@ -170,41 +175,46 @@ def analyze_rates(rates: Any, timeframe_seconds: int) -> dict[str, Any]:
         return {"returned": 0, "error": safe_error(mt5.last_error())}
     rows = []
     rejected_rows = 0
+    rejection_reasons: dict[str, int] = {}
     for r in rates:
         try:
             row = {
-                "time": int(r["time"]),
+                "time": strict_integer(r["time"]),
                 "open": float(r["open"]),
                 "high": float(r["high"]),
                 "low": float(r["low"]),
                 "close": float(r["close"]),
-                "tick_volume": int(r["tick_volume"]),
-                "spread": int(r["spread"]),
-                "real_volume": int(r["real_volume"]),
+                "tick_volume": strict_integer(r["tick_volume"]),
+                "spread": strict_integer(r["spread"]),
+                "real_volume": strict_integer(r["real_volume"]),
             }
-            numeric_values = (row["open"], row["high"], row["low"], row["close"])
-            if (not valid_epoch_seconds(row["time"])
-                    or not all(math.isfinite(v) for v in numeric_values)
-                    or row["tick_volume"] < 0
-                    or row["spread"] < 0
-                    or row["real_volume"] < 0):
+            prices = (row["open"], row["high"], row["low"], row["close"])
+            reason = None
+            if row["time"] <= 0:
+                reason = "invalid_timestamp"
+            elif not all(math.isfinite(v) and v > 0 for v in prices):
+                reason = "invalid_price"
+            elif row["high"] < max(row["open"], row["close"], row["low"]):
+                reason = "ohlc_high_invariant"
+            elif row["low"] > min(row["open"], row["close"], row["high"]):
+                reason = "ohlc_low_invariant"
+            elif min(row["tick_volume"], row["spread"], row["real_volume"]) < 0:
+                reason = "negative_volume_or_spread"
+            if reason:
                 rejected_rows += 1
+                rejection_reasons[reason] = rejection_reasons.get(reason, 0) + 1
                 continue
             rows.append(row)
         except (KeyError, TypeError, ValueError, OverflowError):
             rejected_rows += 1
+            rejection_reasons["malformed_or_non_integral_field"] = (
+                rejection_reasons.get("malformed_or_non_integral_field", 0) + 1
+            )
     times = [x["time"] for x in rows]
     duplicates = len(times) - len(set(times))
     out_of_order = sum(1 for i in range(1, len(times)) if times[i] < times[i - 1])
-    anomalies = []
-    for i, r in enumerate(rows):
-        values = (r["open"], r["high"], r["low"], r["close"])
-        if r["high"] < max(r["open"], r["close"], r["low"]):
-            anomalies.append({"index": i, "time": r["time"], "reason": "high_below_ohlc_component"})
-        if r["low"] > min(r["open"], r["close"], r["high"]):
-            anomalies.append({"index": i, "time": r["time"], "reason": "low_above_ohlc_component"})
-        if r["high"] < r["low"]:
-            anomalies.append({"index": i, "time": r["time"], "reason": "high_below_low"})
+    # OHLC invariant violations are rejected above; accepted rows cannot be anomalous.
+    anomalies: list[dict[str, Any]] = []
 
     gaps = []
     for i in range(1, len(times)):
@@ -224,6 +234,7 @@ def analyze_rates(rates: Any, timeframe_seconds: int) -> dict[str, Any]:
     return {
         "returned": len(rows),
         "rejected_rows": rejected_rows,
+        "rejection_reasons": dict(sorted(rejection_reasons.items())),
         "time_basis": "raw MT5 epoch seconds; UTC interpretation not asserted",
         "duplicates": duplicates,
         "out_of_order": out_of_order,
@@ -338,12 +349,13 @@ def build_markdown(report: dict[str, Any]) -> str:
                     f"out_of_order={result.get('out_of_order', 'n/a')}; "
                     f"OHLC anomalies={result.get('ohlc_anomaly_count', 'n/a')}; "
                     f"gaps={result.get('gap_count', 'n/a')}; "
-                    f"last likely forming={result.get('last_bar_is_likely_forming_now', 'n/a')}"
+                    f"last bar closed status={result.get('last_bar_closed_status', 'n/a')}; "
+                    f"rejected={result.get('rejected_rows', 'n/a')}"
                 )
             comp = tf_data.get("api_comparison", {})
             lines.append(
-                f"- API comparison: base/from equal={comp.get('base_equals_from')}; "
-                f"base/range equal={comp.get('base_equals_range')}"
+                f"- API comparison status: `{comp.get('status', 'n/a')}`; "
+                f"note={comp.get('note', 'n/a')}"
             )
     lines.append("")
     lines.append("## 7. Errors and warnings")
@@ -388,9 +400,10 @@ def main() -> int:
     except OSError as exc:
         print("Could not prepare report directory:", type(exc).__name__)
         return 4
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S_%f") + "_" + uuid.uuid4().hex[:8]
     json_path = output_dir / f"mt5_probe_v3_{stamp}.json"
     md_path = output_dir / f"mt5_probe_v3_{stamp}.md"
+    manifest_path = output_dir / f"mt5_probe_v3_{stamp}.manifest.json"
 
     report: dict[str, Any] = {
         "schema": "mt5_intelligence_readonly_probe/3.1",
@@ -423,6 +436,7 @@ def main() -> int:
     }
 
     initialized = False
+    return_code = 3
     try:
         ok = mt5.initialize(path=args.terminal)
         if not ok:
@@ -440,11 +454,17 @@ def main() -> int:
             terminal = mt5.terminal_info()
             version = mt5.version()
             # Keep operational fields only; omit local filesystem paths from shareable reports.
-            report["terminal"]["info"] = object_dict(terminal, [
-                "connected", "trade_allowed", "tradeapi_disabled", "dlls_allowed",
-                "community_account", "community_connection", "build", "maxbars",
-                "codepage", "ping_last", "language", "retransmission"
-            ])
+            if terminal is None:
+                report["errors"].append({"stage": "terminal_info", "reason": "no_data_returned", "last_error": safe_error(mt5.last_error())})
+                report["terminal"]["info"] = {}
+            else:
+                report["terminal"]["info"] = object_dict(terminal, [
+                    "connected", "trade_allowed", "tradeapi_disabled", "dlls_allowed",
+                    "community_account", "community_connection", "build", "maxbars",
+                    "codepage", "ping_last", "language", "retransmission"
+                ])
+            if version is None:
+                report["errors"].append({"stage": "version", "reason": "no_data_returned", "last_error": safe_error(mt5.last_error())})
             report["terminal"]["version"] = json_safe(version)
 
             account = mt5.account_info()
@@ -538,7 +558,7 @@ def main() -> int:
                             "last_error": safe_error(mt5.last_error()),
                         }
                     else:
-                        td = object_dict(tick)
+                        td = object_dict(tick, ["time", "time_msc", "bid", "ask", "last", "volume", "volume_real", "flags"])
                         tick_time = td.get("time")
                         bid = td.get("bid")
                         ask = td.get("ask")
@@ -603,6 +623,7 @@ def main() -> int:
 
             # Store the complete metadata inventory in JSON for auditability.
             report["all_symbol_metadata"] = snapshots
+            report["symbol_inventory_status"] = "empty_successful_response" if not snapshots else "populated"
             report["status"] = "COMPLETED_WITH_ERRORS" if report["errors"] else "COMPLETED"
             return_code = 1 if report["errors"] else 0
 
@@ -633,6 +654,17 @@ def main() -> int:
             md_tmp.write_text(build_markdown(report), encoding="utf-8")
             os.replace(json_tmp, json_path)
             os.replace(md_tmp, md_path)
+            # The manifest is the commit marker: consumers must ignore pairs without it.
+            manifest = {
+                "schema": "mt5_probe_artifact_manifest/1",
+                "json_file": json_path.name,
+                "json_sha256": hashlib.sha256(json_path.read_bytes()).hexdigest(),
+                "markdown_file": md_path.name,
+                "markdown_sha256": hashlib.sha256(md_path.read_bytes()).hexdigest(),
+            }
+            manifest_tmp = manifest_path.with_suffix(manifest_path.suffix + ".tmp")
+            manifest_tmp.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+            os.replace(manifest_tmp, manifest_path)
             print("\nMT5 INTELLIGENCE — READ-ONLY PROBE v3.1")
             print("Status:", report["status"])
             print("Symbols:", report["symbol_counts"])
@@ -641,12 +673,14 @@ def main() -> int:
             print("Errors:", len(report["errors"]))
             print("JSON:", json_path)
             print("Markdown:", md_path)
+            print("Manifest:", manifest_path)
             print("Orders submitted: False")
             print("Trading functions called: False")
             print("Market Watch changed: False")
         except Exception as exc:
             for tmp_path in (json_path.with_suffix(json_path.suffix + ".tmp"),
-                             md_path.with_suffix(md_path.suffix + ".tmp")):
+                             md_path.with_suffix(md_path.suffix + ".tmp"),
+                             manifest_path.with_suffix(manifest_path.suffix + ".tmp")):
                 try:
                     tmp_path.unlink(missing_ok=True)
                 except OSError:
