@@ -172,7 +172,9 @@ def valid_epoch_seconds(value: Any) -> bool:
 
 def analyze_rates(rates: Any, timeframe_seconds: int) -> dict[str, Any]:
     if rates is None:
-        return {"returned": 0, "error": safe_error(mt5.last_error())}
+        return {"returned": 0, "response_status": "api_error", "error": safe_error(mt5.last_error())}
+    if len(rates) == 0:
+        return {"returned": 0, "response_status": "empty_successful_response", "rejected_rows": 0}
     rows = []
     rejected_rows = 0
     rejection_reasons: dict[str, int] = {}
@@ -233,6 +235,7 @@ def analyze_rates(rates: Any, timeframe_seconds: int) -> dict[str, Any]:
     last_time = times[-1] if times else None
     return {
         "returned": len(rows),
+        "response_status": "populated" if rows else "all_rows_rejected",
         "rejected_rows": rejected_rows,
         "rejection_reasons": dict(sorted(rejection_reasons.items())),
         "time_basis": "raw MT5 epoch seconds; UTC interpretation not asserted",
@@ -309,7 +312,7 @@ def build_markdown(report: dict[str, Any]) -> str:
         for item in report["gold_candidates"]:
             lines.append(
                 f"- `{item['name']}` | visible={item['visible']} | "
-                f"description={item.get('description')!r} | path={item.get('path')!r}"
+                f"digits={item.get('digits')} | trade_mode={item.get('trade_mode')}"
             )
     else:
         lines.append("- No gold instrument identified from metadata.")
@@ -432,6 +435,7 @@ def main() -> int:
             "hidden_symbols_selected": False,
             "market_watch_changed": False,
             "password_requested": False,
+            "evidence_level": "probe_source_assertion_only; not an independent runtime attestation",
         },
     }
 
@@ -619,6 +623,14 @@ def main() -> int:
                                 "requested": requested_count,
                                 "reason": result.get("exception", result.get("error")),
                             })
+                        elif result.get("response_status") == "empty_successful_response":
+                            report["warnings"].append(
+                                f"History API returned an empty successful response for {symbol}/{tf_name}/{requested_count}."
+                            )
+                        elif result.get("response_status") == "all_rows_rejected":
+                            report["warnings"].append(
+                                f"All returned history rows were rejected for {symbol}/{tf_name}/{requested_count}."
+                            )
                 report["gold_history"][symbol] = symbol_result
 
             # Store the complete metadata inventory in JSON for auditability.
