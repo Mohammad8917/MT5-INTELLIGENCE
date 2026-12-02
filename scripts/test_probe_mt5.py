@@ -69,6 +69,80 @@ class ProbeValidationTests(unittest.TestCase):
         self.assertEqual(result["rejection_reasons"]["ohlc_high_invariant"], 1)
         self.assertEqual(result["ohlc_anomaly_count"], 0)
 
+    def test_boolean_and_string_ohlc_prices_are_rejected(self):
+        result = probe.analyze_rates(
+            [rate(open="10.5"), rate(high=True), rate(low=False)], 60
+        )
+        self.assertEqual(result["returned"], 0)
+        self.assertEqual(result["rejected_rows"], 3)
+        self.assertEqual(result["rejection_reasons"]["non_real_value"], 3)
+
+    def test_nonfinite_and_boolean_real_values_are_rejected(self):
+        for value in (True, False, "12.5", math.nan, math.inf, -math.inf):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    probe.strict_real(value)
+        self.assertEqual(probe.strict_real(12), 12.0)
+        self.assertEqual(probe.strict_real(12.5), 12.5)
+
+    def test_tick_real_validation_rejects_bool_and_numeric_strings(self):
+        for value in (True, False, "1.25", math.nan, math.inf):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    probe.strict_real(value)
+
+    def test_main_initialize_failure_runs_full_error_and_artifact_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            calls = {"shutdown": 0}
+            def shutdown():
+                calls["shutdown"] += 1
+            with patch.object(sys, "argv", ["probe_mt5.py", "--output-dir", tmp]), \\
+                 patch.multiple(
+                    probe.mt5,
+                    initialize=lambda **kwargs: False,
+                    last_error=lambda: (-100, "private terminal detail"),
+                    shutdown=shutdown,
+                    create=True,
+                 ):
+                exit_code = probe.main()
+            self.assertEqual(exit_code, 2)
+            self.assertEqual(calls["shutdown"], 0)
+            artifacts = list(Path(tmp).glob("*.json"))
+            self.assertEqual(len(artifacts), 2)  # report and manifest
+            report_path = next(p for p in artifacts if not p.name.endswith(".manifest.json"))
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+            self.assertEqual(report["status"], "FAILED_INITIALIZE")
+            self.assertEqual(report["errors"][0]["message"], {"code": -100})
+            self.assertNotIn("private terminal detail", report_path.read_text(encoding="utf-8"))
+
+    def test_main_records_mt5_none_responses_and_shutdown_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def shutdown():
+                raise RuntimeError("private shutdown detail")
+            with patch.object(sys, "argv", ["probe_mt5.py", "--output-dir", tmp]), \\
+                 patch.multiple(
+                    probe.mt5,
+                    initialize=lambda **kwargs: True,
+                    terminal_info=lambda: None,
+                    version=lambda: None,
+                    account_info=lambda: None,
+                    symbols_get=lambda: None,
+                    last_error=lambda: (-2, "private api detail"),
+                    shutdown=shutdown,
+                    create=True,
+                 ):
+                exit_code = probe.main()
+            self.assertEqual(exit_code, 1)
+            report_path = next(p for p in Path(tmp).glob("*.json") if not p.name.endswith(".manifest.json"))
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+            stages = {item["stage"] for item in report["errors"]}
+            self.assertTrue({"terminal_info", "version", "symbols_get", "shutdown"}.issubset(stages))
+            self.assertEqual(report["symbol_inventory_status"], "api_error")
+            self.assertEqual(report["status"], "COMPLETED_WITH_ERRORS")
+            serialized = report_path.read_text(encoding="utf-8")
+            self.assertNotIn("private api detail", serialized)
+            self.assertNotIn("private shutdown detail", serialized)
+
     def test_fractional_timestamp_and_volume_are_rejected(self):
         result = probe.analyze_rates(
             [rate(time=1_700_000_000.5), rate(tick_volume=4.25)], 60
