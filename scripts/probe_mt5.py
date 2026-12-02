@@ -517,11 +517,19 @@ def main() -> int:
                 report["errors"].append({"stage": "terminal_info", "reason": "no_data_returned", "last_error": safe_error(mt5.last_error())})
                 report["terminal"]["info"] = {}
             else:
-                report["terminal"]["info"] = object_dict(terminal, [
+                terminal_fields = object_dict(terminal, [
                     "connected", "trade_allowed", "tradeapi_disabled", "dlls_allowed",
                     "community_account", "community_connection", "build", "maxbars",
                     "codepage", "ping_last", "language", "retransmission"
                 ])
+                if "_serialization_error" in terminal_fields:
+                    report["errors"].append({
+                        "stage": "terminal_info_serialization",
+                        "reason": {"type": terminal_fields["_serialization_error"]},
+                    })
+                    report["terminal"]["info"] = {}
+                else:
+                    report["terminal"]["info"] = terminal_fields
             if version is None:
                 report["errors"].append({"stage": "version", "reason": "no_data_returned", "last_error": safe_error(mt5.last_error())})
             report["terminal"]["version"] = json_safe(version)
@@ -529,14 +537,24 @@ def main() -> int:
             account = mt5.account_info()
             if account is not None:
                 a = object_dict(account)
-                report["account_summary"] = {
-                    "available": True,
-                    "login_masked": mask_login(a.get("login")),
-                    "currency": a.get("currency"),
-                    "trade_mode": a.get("trade_mode"),
-                    "account_trade_allowed": a.get("trade_allowed"),
-                    "account_trade_expert": a.get("trade_expert"),
-                }
+                if "_serialization_error" in a:
+                    report["errors"].append({
+                        "stage": "account_info_serialization",
+                        "reason": {"type": a["_serialization_error"]},
+                    })
+                    report["account_summary"] = {
+                        "available": False,
+                        "reason": "serialization_failed",
+                    }
+                else:
+                    report["account_summary"] = {
+                        "available": True,
+                        "login_masked": mask_login(a.get("login")),
+                        "currency": a.get("currency"),
+                        "trade_mode": a.get("trade_mode"),
+                        "account_trade_allowed": a.get("trade_allowed"),
+                        "account_trade_expert": a.get("trade_expert"),
+                    }
             else:
                 report["account_summary"] = {
                     "available": False,
@@ -558,6 +576,12 @@ def main() -> int:
             snapshots = []
             for info in all_symbols:
                 s = symbol_snapshot(info)
+                if "_serialization_error" in s:
+                    report["errors"].append({
+                        "stage": "symbol_info_serialization",
+                        "reason": {"type": s["_serialization_error"]},
+                    })
+                    continue
                 snapshots.append(s)
 
             visible_symbols = {s["name"] for s in snapshots if s.get("visible") is True}
@@ -618,6 +642,12 @@ def main() -> int:
                         }
                     else:
                         td = object_dict(tick, ["time", "time_msc", "bid", "ask", "last", "volume", "volume_real", "flags"])
+                        if "_serialization_error" in td:
+                            report["tick_results"][name] = {
+                                "status": "TICK_SERIALIZATION_ERROR",
+                                "reason": {"type": td["_serialization_error"]},
+                            }
+                            continue
                         tick_time = td.get("time")
                         bid = td.get("bid")
                         ask = td.get("ask")
