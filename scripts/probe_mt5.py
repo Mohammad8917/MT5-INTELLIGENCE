@@ -489,6 +489,7 @@ def main() -> int:
                 }
 
             all_symbols = mt5.symbols_get()
+            symbols_api_error = all_symbols is None
             if all_symbols is None:
                 report["errors"].append({
                     "stage": "symbols_get",
@@ -520,8 +521,6 @@ def main() -> int:
                 {
                     "name": s.get("name"),
                     "visible": s.get("visible"),
-                    "description": s.get("description"),
-                    "path": s.get("path"),
                     "currency_base": s.get("currency_base"),
                     "currency_profit": s.get("currency_profit"),
                     "digits": s.get("digits"),
@@ -537,8 +536,6 @@ def main() -> int:
                 {
                     "name": s.get("name"),
                     "classification": s.get("classification"),
-                    "description": s.get("description"),
-                    "path": s.get("path"),
                     "visible": s.get("visible"),
                     "currency_base": s.get("currency_base"),
                     "currency_profit": s.get("currency_profit"),
@@ -635,7 +632,10 @@ def main() -> int:
 
             # Store the complete metadata inventory in JSON for auditability.
             report["all_symbol_metadata"] = snapshots
-            report["symbol_inventory_status"] = "empty_successful_response" if not snapshots else "populated"
+            report["symbol_inventory_status"] = (
+                "api_error" if symbols_api_error else
+                "empty_successful_response" if not snapshots else "populated"
+            )
             report["status"] = "COMPLETED_WITH_ERRORS" if report["errors"] else "COMPLETED"
             return_code = 1 if report["errors"] else 0
 
@@ -652,7 +652,11 @@ def main() -> int:
                 mt5.shutdown()
                 report["terminal"]["shutdown_called"] = True
             except Exception as exc:
-                report["warnings"].append(f"MT5 shutdown failed ({type(exc).__name__}).")
+                report["errors"].append({
+                    "stage": "shutdown",
+                    "reason": safe_exception(exc),
+                })
+                report["status"] = "COMPLETED_WITH_ERRORS"
                 return_code = max(return_code, 1)
 
         if report["warnings"] and report["status"] == "COMPLETED":
