@@ -50,6 +50,13 @@ jobs:
           persist-credentials: false
       - name: Fetch all pull-request head refs
         run: git fetch --force origin '+refs/pull/*/head:refs/remotes/pr-heads/*'
+      - name: Fetch all available pull-request merge refs
+        run: |
+          git ls-remote origin 'refs/pull/*/merge' | while read -r sha ref; do
+            number="${ref#refs/pull/}"
+            number="${number%/merge}"
+            git fetch --force origin "$ref:refs/remotes/pr-merges/$number"
+          done
       - name: Record scanned history scope
         run: |
           echo "Reachable commits (all): $(git rev-list --all --count)"
