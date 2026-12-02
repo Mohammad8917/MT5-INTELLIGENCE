@@ -56,8 +56,32 @@ jobs:
           echo "Reachable non-merge commits: $(git rev-list --all --no-merges --count)"
           echo "Fetched refs: $(git for-each-ref --format='%(refname)' | wc -l)"
           echo "Fetched tags: $(git tag --list | wc -l)"
+          empty_commits="$(while IFS= read -r commit; do
+            parent="$(git rev-list --parents -n 1 "$commit" | cut -d' ' -f2)"
+            if [ -z "$parent" ]; then
+              git diff-tree --quiet --root "$commit"
+            else
+              git diff-tree --quiet "$parent" "$commit"
+            fi
+            result=$?
+            if [ "$result" -eq 0 ]; then echo "$commit"; fi
+          done < <(git rev-list --all --no-merges))"
+          echo "Non-merge commits with no tree changes: $(printf '%s\n' "$empty_commits" | sed '/^$/d' | wc -l)"
+          if [ -n "$empty_commits" ]; then printf '%s\n' "$empty_commits"; fi
       - name: Scan every reachable commit on every fetched ref
         run: |
           docker run --rm -v "$GITHUB_WORKSPACE:/repo:ro" \
             ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
             git --redact --exit-code 1 --log-opts="--full-history --all" /repo
+      - name: Scan every fetched ref tip snapshot
+        run: |
+          snapshots="$(mktemp -d)"
+          trap 'rm -rf "$snapshots"' EXIT
+          while IFS= read -r ref; do
+            name="$(printf '%s' "$ref" | tr '/:' '__')"
+            mkdir -p "$snapshots/$name"
+            git archive "$ref" | tar -x -C "$snapshots/$name"
+          done < <(git for-each-ref --format='%(refname)')
+          docker run --rm -v "$snapshots:/repo:ro" \
+            ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+            dir --redact --exit-code 1 /repo
