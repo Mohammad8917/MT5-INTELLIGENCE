@@ -166,6 +166,16 @@ def strict_integer(value: Any) -> int:
     return int(value)
 
 
+def strict_real(value: Any) -> float:
+    """Accept finite real numeric scalars only; reject bools and numeric strings."""
+    if isinstance(value, bool) or not isinstance(value, numbers.Real):
+        raise ValueError("non_real_value")
+    result = float(value)
+    if not math.isfinite(result):
+        raise ValueError("non_finite_real_value")
+    return result
+
+
 def valid_epoch_seconds(value: Any) -> bool:
     try:
         return strict_integer(value) > 0
@@ -185,10 +195,10 @@ def analyze_rates(rates: Any, timeframe_seconds: int) -> dict[str, Any]:
         try:
             row = {
                 "time": strict_integer(r["time"]),
-                "open": float(r["open"]),
-                "high": float(r["high"]),
-                "low": float(r["low"]),
-                "close": float(r["close"]),
+                "open": strict_real(r["open"]),
+                "high": strict_real(r["high"]),
+                "low": strict_real(r["low"]),
+                "close": strict_real(r["close"]),
                 "tick_volume": strict_integer(r["tick_volume"]),
                 "spread": strict_integer(r["spread"]),
                 "real_volume": strict_integer(r["real_volume"]),
@@ -210,11 +220,12 @@ def analyze_rates(rates: Any, timeframe_seconds: int) -> dict[str, Any]:
                 rejection_reasons[reason] = rejection_reasons.get(reason, 0) + 1
                 continue
             rows.append(row)
-        except (KeyError, TypeError, ValueError, OverflowError):
+        except (KeyError, TypeError, ValueError, OverflowError) as exc:
             rejected_rows += 1
-            rejection_reasons["malformed_or_non_integral_field"] = (
-                rejection_reasons.get("malformed_or_non_integral_field", 0) + 1
-            )
+            reason = str(exc) if str(exc) in {
+                "non_integral_value", "non_real_value", "non_finite_real_value"
+            } else "malformed_or_non_integral_field"
+            rejection_reasons[reason] = rejection_reasons.get(reason, 0) + 1
     times = [x["time"] for x in rows]
     duplicates = len(times) - len(set(times))
     out_of_order = sum(1 for i in range(1, len(times)) if times[i] < times[i - 1])
@@ -611,9 +622,21 @@ def main() -> int:
                         bid = td.get("bid")
                         ask = td.get("ask")
                         timestamp_ok = valid_epoch_seconds(tick_time)
-                        bid_ok = isinstance(bid, (int, float)) and math.isfinite(float(bid)) and bid > 0
-                        ask_ok = isinstance(ask, (int, float)) and math.isfinite(float(ask)) and ask > 0
-                        spread_ok = bid_ok and ask_ok and ask >= bid
+                        try:
+                            bid_value = strict_real(bid)
+                            bid_ok = bid_value > 0
+                        except (TypeError, ValueError, OverflowError):
+                            bid_value = None
+                            bid_ok = False
+                        try:
+                            ask_value = strict_real(ask)
+                            ask_ok = ask_value > 0
+                        except (TypeError, ValueError, OverflowError):
+                            ask_value = None
+                            ask_ok = False
+                        spread_ok = (
+                            bid_ok and ask_ok and ask_value >= bid_value
+                        )
                         tick_status = "TICK_OK" if timestamp_ok and spread_ok else "TICK_RETURNED_BUT_INVALID"
                         report["tick_results"][name] = {
                             "status": tick_status,
