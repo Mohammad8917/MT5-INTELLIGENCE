@@ -54,6 +54,7 @@ jobs:
         run: |
           echo "Reachable commits (all): $(git rev-list --all --count)"
           echo "Reachable non-merge commits: $(git rev-list --all --no-merges --count)"
+          echo "Reachable merge commits: $(git rev-list --all --merges --count)"
           echo "Fetched refs: $(git for-each-ref --format='%(refname)' | wc -l)"
           echo "Fetched tags: $(git tag --list | wc -l)"
           empty_commits="$(while IFS= read -r commit; do
@@ -82,6 +83,10 @@ jobs:
             mkdir -p "$snapshots/$name"
             git archive "$ref" | tar -x -C "$snapshots/$name"
           done < <(git for-each-ref --format='%(refname)')
+          while IFS= read -r commit; do
+            mkdir -p "$snapshots/merge-$commit"
+            git archive "$commit" | tar -x -C "$snapshots/merge-$commit"
+          done < <(git rev-list --all --merges)
           docker run --rm -v "$snapshots:/repo:ro" \
             ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
             dir --redact --exit-code 1 /repo
