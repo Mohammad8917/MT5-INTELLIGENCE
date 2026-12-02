@@ -96,8 +96,7 @@ class ProbeValidationTests(unittest.TestCase):
             calls = {"shutdown": 0}
             def shutdown():
                 calls["shutdown"] += 1
-            with patch.object(sys, "argv", ["probe_mt5.py", "--output-dir", tmp]), \\
-                 patch.multiple(
+            with patch.object(sys, "argv", ["probe_mt5.py", "--output-dir", tmp]), patch.multiple(
                     probe.mt5,
                     initialize=lambda **kwargs: False,
                     last_error=lambda: (-100, "private terminal detail"),
@@ -119,8 +118,7 @@ class ProbeValidationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             def shutdown():
                 raise RuntimeError("private shutdown detail")
-            with patch.object(sys, "argv", ["probe_mt5.py", "--output-dir", tmp]), \\
-                 patch.multiple(
+            with patch.object(sys, "argv", ["probe_mt5.py", "--output-dir", tmp]), patch.multiple(
                     probe.mt5,
                     initialize=lambda **kwargs: True,
                     terminal_info=lambda: None,
