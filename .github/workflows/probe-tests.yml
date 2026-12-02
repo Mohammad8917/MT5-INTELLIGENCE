@@ -76,6 +76,16 @@ jobs:
           done < <(git rev-list --all --no-merges))"
           echo "Non-merge commits with no tree changes: $(printf '%s\n' "$empty_commits" | sed '/^$/d' | wc -l)"
           if [ -n "$empty_commits" ]; then printf '%s\n' "$empty_commits"; fi
+      - name: Pull pinned Gitleaks image with transient-failure retry
+        run: |
+          image="ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f"
+          for attempt in 1 2 3; do
+            if docker pull "$image"; then
+              exit 0
+            fi
+            sleep $((attempt * 5))
+          done
+          exit 1
       - name: Scan every reachable commit on every fetched ref
         run: |
           docker run --rm -v "$GITHUB_WORKSPACE:/repo:ro" \
