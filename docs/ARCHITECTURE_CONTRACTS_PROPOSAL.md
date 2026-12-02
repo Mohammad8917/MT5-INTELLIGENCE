@@ -612,9 +612,9 @@ History Adapter مرز ترجمه بین HistoryRequest/HistoryBatch و API رس
 5. ثبت source reference و provenance غیرحساس؛
 6. برگرداندن پاسخ خالی، جزئی یا خطا به‌صورت صریح؛
 7. مدیریت منابع/چرخه فراخوانی طبق مالکیت MT5 Session، بدون ساخت session موازی یا مدیریت مستقل lifecycle؛
-8. تبدیل exception به Error Contract بخش ۳، תוך رعایت SEC-001.
+8. تبدیل exception به Error Contract بخش ۳، با رعایت SEC-001.
 
-### 22.2 ممنوعیت‌ها וمرزهای مالکیت
+### 22.2 ممنوعیت‌ها و مرزهای مالکیت
 
 - Adapter تحلیل تکنیکال، تشخیص سیگنال، تصمیم معامله یا ارزیابی sufficiency انجام نمی‌دهد.
 - Adapter نماد جایگزین، تایم‌فریم جایگزین یا بازه اصلاح‌شده را بی‌صدا انتخاب نمی‌کند.
@@ -665,7 +665,7 @@ History Adapter مرز ترجمه بین HistoryRequest/HistoryBatch و API رس
 | HIST-C06 | خطای API | Error Contract ساختاریافته و بدون traceback خام |
 | HIST-C07 | پاسخ چندبخشی | حفظ batch identity، ترتیب و provenance |
 | HIST-C08 | cursor/continuation ناشناخته | عدم تخمین یا ساخت cursor |
-| HIST-C09 | داده خارج از بازه درخواستی | ثبت انحراف؛ عدم قص/تعديل خاموش |
+| HIST-C09 | داده خارج از بازه درخواستی | ثبت انحراف؛ عدم برش یا اصلاح خاموش |
 | HIST-C10 | oldest record پاسخ محدود | عدم ادعای oldest-available کلی |
 | HIST-C11 | duplicate با payload متفاوت | حفظ تعارض برای DataQuality؛ عدم overwrite خاموش |
 | HIST-C12 | retry همان درخواست | رفتار identity/idempotency فقط طبق سیاست مصوب |
