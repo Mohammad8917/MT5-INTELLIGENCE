@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 MT5 INTELLIGENCE - READ-ONLY DIAGNOSTIC PROBE
-Version: 3.0
+Version: 3.1
 
 Purpose:
 - Inspect the connected MetaTrader 5 terminal and account safely.
@@ -24,10 +24,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import platform
 import sys
-import traceback
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -39,7 +39,7 @@ except Exception as exc:
     raise SystemExit(2)
 
 
-SCRIPT_VERSION = "3.0"
+SCRIPT_VERSION = "3.1"
 TIMEFRAMES = {
     "W1": (mt5.TIMEFRAME_W1, 7 * 24 * 60 * 60),
     "H4": (mt5.TIMEFRAME_H4, 4 * 60 * 60),
@@ -55,18 +55,31 @@ def utc_now() -> str:
 
 
 def json_safe(value: Any) -> Any:
-    if value is None or isinstance(value, (str, int, float, bool)):
+    if value is None or isinstance(value, (str, int, bool)):
         return value
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
     if isinstance(value, dict):
         return {str(k): json_safe(v) for k, v in value.items()}
     if isinstance(value, (list, tuple)):
         return [json_safe(v) for v in value]
     if hasattr(value, "_asdict"):
         return json_safe(value._asdict())
+    return f"<{type(value).__name__}>"
+
+
+def safe_error(value: Any) -> dict[str, Any]:
+    """Keep MT5 error codes while avoiding uncontrolled exception/path disclosure."""
     try:
-        return str(value)
+        parts = tuple(value)
+        code = int(parts[0]) if parts else None
+        return {"code": code}
     except Exception:
-        return repr(value)
+        return {"code": None}
+
+
+def safe_exception(exc: BaseException) -> dict[str, str]:
+    return {"type": type(exc).__name__}
 
 
 def mask_login(login: Any) -> str | None:
@@ -83,8 +96,8 @@ def object_dict(obj: Any, fields: list[str] | None = None) -> dict[str, Any]:
         return {}
     try:
         raw = obj._asdict()
-    except Exception:
-        return {}
+    except Exception as exc:
+        return {"_serialization_error": type(exc).__name__}
     if fields is not None:
         raw = {k: raw.get(k) for k in fields if k in raw}
     return json_safe(raw)
@@ -144,13 +157,12 @@ def symbol_snapshot(info: Any) -> dict[str, Any]:
     return d
 
 
-def rate_time_utc(epoch: int | float | None) -> str | None:
-    if epoch is None:
-        return None
+def valid_epoch_seconds(value: Any) -> bool:
     try:
-        return datetime.fromtimestamp(float(epoch), timezone.utc).isoformat()
-    except Exception:
-        return None
+        number = float(value)
+        return math.isfinite(number) and number > 0
+    except (TypeError, ValueError, OverflowError):
+        return False
 
 
 def analyze_rates(rates: Any, timeframe_seconds: int) -> dict[str, Any]:
@@ -172,11 +184,16 @@ def analyze_rates(rates: Any, timeframe_seconds: int) -> dict[str, Any]:
         except Exception:
             continue
 
+    rejected_rows = len(rates) - len(rows)
     times = [x["time"] for x in rows]
     duplicates = len(times) - len(set(times))
     out_of_order = sum(1 for i in range(1, len(times)) if times[i] < times[i - 1])
     anomalies = []
     for i, r in enumerate(rows):
+        values = (r["open"], r["high"], r["low"], r["close"])
+        if not all(math.isfinite(v) for v in values):
+            anomalies.append({"index": i, "time": r["time"], "reason": "non_finite_ohlc"})
+            continue
         if r["high"] < max(r["open"], r["close"], r["low"]):
             anomalies.append({"index": i, "time": r["time"], "reason": "high_below_ohlc_component"})
         if r["low"] > min(r["open"], r["close"], r["high"]):
@@ -189,8 +206,8 @@ def analyze_rates(rates: Any, timeframe_seconds: int) -> dict[str, Any]:
         delta = times[i] - times[i - 1]
         if delta > timeframe_seconds:
             gaps.append({
-                "from_utc": rate_time_utc(times[i - 1]),
-                "to_utc": rate_time_utc(times[i]),
+                "from_epoch_seconds": times[i - 1],
+                "to_epoch_seconds": times[i],
                 "seconds": delta,
                 "expected_seconds": timeframe_seconds,
                 "excess_seconds": delta - timeframe_seconds,
@@ -199,11 +216,10 @@ def analyze_rates(rates: Any, timeframe_seconds: int) -> dict[str, Any]:
     zero_tick = sum(1 for r in rows if r["tick_volume"] == 0)
     first_time = times[0] if times else None
     last_time = times[-1] if times else None
-    now_epoch = int(datetime.now(timezone.utc).timestamp())
-    last_is_forming = bool(last_time is not None and last_time <= now_epoch < last_time + timeframe_seconds)
-
     return {
         "returned": len(rows),
+        "rejected_rows": rejected_rows,
+        "time_basis": "raw MT5 epoch seconds; UTC interpretation not asserted",
         "duplicates": duplicates,
         "out_of_order": out_of_order,
         "ohlc_anomaly_count": len(anomalies),
@@ -212,10 +228,9 @@ def analyze_rates(rates: Any, timeframe_seconds: int) -> dict[str, Any]:
         "gap_count": len(gaps),
         "largest_gap_seconds": max((g["seconds"] for g in gaps), default=0),
         "gap_samples": gaps[:20],
-        "first_bar_utc": rate_time_utc(first_time),
-        "last_bar_utc": rate_time_utc(last_time),
-        "last_bar_open_epoch": last_time,
-        "last_bar_is_likely_forming_now": last_is_forming,
+        "first_bar_epoch_seconds": first_time,
+        "last_bar_epoch_seconds": last_time,
+        "last_bar_is_likely_forming_now": None,
         "first_bar": rows[0] if rows else None,
         "last_bar": rows[-1] if rows else None,
     }
@@ -232,8 +247,7 @@ def fetch_history(symbol: str, tf_name: str, tf_value: int, tf_seconds: int) -> 
         except Exception as exc:
             results[str(count)] = {
                 "requested": count,
-                "exception": repr(exc),
-                "traceback": traceback.format_exc(limit=3),
+                "exception": safe_exception(exc),
             }
     return results
 
@@ -272,13 +286,14 @@ def api_comparison(symbol: str, tf_value: int) -> dict[str, Any]:
             "range_returned": len(s_range),
             "base_equals_from": s_base == s_from,
             "base_equals_range": s_base == s_range,
-            "first_utc": rate_time_utc(first_epoch),
-            "last_utc": rate_time_utc(last_epoch),
+            "first_epoch_seconds": first_epoch,
+            "last_epoch_seconds": last_epoch,
+            "time_basis": "raw MT5 epoch seconds; UTC interpretation not asserted",
             "last_error_after_comparison": json_safe(mt5.last_error()),
             "note": "Comparison covers only this returned 500-bar window; it does not prove all API edge cases equivalent."
         }
     except Exception as exc:
-        return {"status": "exception", "exception": repr(exc)}
+        return {"status": "exception", "exception": safe_exception(exc)}
 
 
 def build_markdown(report: dict[str, Any]) -> str:
@@ -342,7 +357,7 @@ def build_markdown(report: dict[str, Any]) -> str:
             t = item["tick"]
             lines.append(
                 f"- bid={t.get('bid')} ask={t.get('ask')} "
-                f"time_utc={rate_time_utc(t.get('time'))}"
+                f"time_epoch_seconds={t.get('time')}"
             )
         if item.get("reason"):
             lines.append(f"- Reason: {item['reason']}")
@@ -419,7 +434,7 @@ def main() -> int:
         "environment": {
             "os": platform.platform(),
             "python": sys.version,
-            "python_executable": sys.executable,
+            "python_executable": "omitted",
             "mt5_package_version": getattr(mt5, "__version__", "unknown"),
         },
         "terminal": {},
@@ -448,7 +463,7 @@ def main() -> int:
         if not ok:
             report["errors"].append({
                 "stage": "initialize",
-                "message": repr(mt5.last_error())
+                "message": safe_error(mt5.last_error())
             })
             report["status"] = "FAILED_INITIALIZE"
             return_code = 2
@@ -463,8 +478,7 @@ def main() -> int:
             report["terminal"]["info"] = object_dict(terminal, [
                 "connected", "trade_allowed", "tradeapi_disabled", "dlls_allowed",
                 "community_account", "community_connection", "build", "maxbars",
-                "codepage", "ping_last", "name", "company", "language",
-                "retransmission"
+                "codepage", "ping_last", "language", "retransmission"
             ])
             report["terminal"]["version"] = json_safe(version)
 
@@ -474,8 +488,6 @@ def main() -> int:
                 report["account_summary"] = {
                     "available": True,
                     "login_masked": mask_login(a.get("login")),
-                    "server": a.get("server"),
-                    "company": a.get("company"),
                     "currency": a.get("currency"),
                     "trade_mode": a.get("trade_mode"),
                     "account_trade_allowed": a.get("trade_allowed"),
@@ -484,14 +496,14 @@ def main() -> int:
             else:
                 report["account_summary"] = {
                     "available": False,
-                    "last_error": json_safe(mt5.last_error())
+                    "last_error": safe_error(mt5.last_error())
                 }
 
             all_symbols = mt5.symbols_get()
             if all_symbols is None:
                 report["errors"].append({
                     "stage": "symbols_get",
-                    "message": repr(mt5.last_error())
+                    "message": safe_error(mt5.last_error())
                 })
                 all_symbols = []
 
@@ -558,32 +570,34 @@ def main() -> int:
                         report["tick_results"][name] = {
                             "status": "NO_TICK_RETURNED",
                             "tick": {},
-                            "last_error": json_safe(mt5.last_error()),
+                            "last_error": safe_error(mt5.last_error()),
                         }
                     else:
                         td = object_dict(tick)
-                        tick_time = int(td.get("time") or 0)
-                        bid = float(td.get("bid") or 0.0)
-                        ask = float(td.get("ask") or 0.0)
-                        if tick_time <= 0 or bid <= 0 or ask <= 0 or ask < bid:
-                            tick_status = "TICK_RETURNED_BUT_INVALID"
-                        else:
-                            tick_status = "TICK_OK"
+                        tick_time = td.get("time")
+                        bid = td.get("bid")
+                        ask = td.get("ask")
+                        timestamp_ok = valid_epoch_seconds(tick_time)
+                        bid_ok = isinstance(bid, (int, float)) and math.isfinite(float(bid)) and bid > 0
+                        ask_ok = isinstance(ask, (int, float)) and math.isfinite(float(ask)) and ask > 0
+                        spread_ok = bid_ok and ask_ok and ask >= bid
+                        tick_status = "TICK_OK" if timestamp_ok and spread_ok else "TICK_RETURNED_BUT_INVALID"
                         report["tick_results"][name] = {
                             "status": tick_status,
                             "tick": td,
-                            "time_utc": rate_time_utc(tick_time),
+                            "time_epoch_seconds": tick_time,
+                            "time_utc_interpretation": "not_asserted",
                             "validation": {
-                                "positive_timestamp": tick_time > 0,
-                                "positive_bid": bid > 0,
-                                "positive_ask": ask > 0,
-                                "ask_not_below_bid": ask >= bid,
+                                "positive_finite_timestamp": timestamp_ok,
+                                "positive_finite_bid": bid_ok,
+                                "positive_finite_ask": ask_ok,
+                                "ask_not_below_bid": spread_ok,
                             },
                         }
                 except Exception as exc:
                     report["tick_results"][name] = {
                         "status": "EXCEPTION",
-                        "reason": repr(exc),
+                        "reason": safe_exception(exc),
                     }
 
             # History target list: all visible gold symbols plus explicit visible symbols.
@@ -605,7 +619,10 @@ def main() -> int:
                 for tf_name, (tf_value, tf_seconds) in TIMEFRAMES.items():
                     symbol_result["timeframes"][tf_name] = {
                         "requests": fetch_history(symbol, tf_name, tf_value, tf_seconds),
-                        "api_comparison": api_comparison(symbol, tf_value),
+                        "api_comparison": {
+                            "status": "not_run_time_basis_unverified",
+                            "note": "Cross-API datetime comparison is deferred until the project confirms the timestamp mapping contract."
+                        },
                     }
                 report["gold_history"][symbol] = symbol_result
 
@@ -617,8 +634,7 @@ def main() -> int:
     except Exception as exc:
         report["errors"].append({
             "stage": "unexpected_exception",
-            "message": repr(exc),
-            "traceback": traceback.format_exc(),
+            "message": safe_exception(exc),
         })
         report["status"] = "FAILED_WITH_EXCEPTION"
         return_code = 3
@@ -628,13 +644,21 @@ def main() -> int:
                 mt5.shutdown()
                 report["terminal"]["shutdown_called"] = True
             except Exception as exc:
-                report["warnings"].append(f"MT5 shutdown exception: {exc!r}")
+                report["warnings"].append(f"MT5 shutdown failed ({type(exc).__name__}).")
+                return_code = max(return_code, 1)
 
+        if report["warnings"] and report["status"] == "COMPLETED":
+            report["status"] = "COMPLETED_WITH_WARNINGS"
         report["completed_utc"] = utc_now()
         try:
-            json_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
-            md_path.write_text(build_markdown(report), encoding="utf-8")
-            print("\nMT5 INTELLIGENCE — READ-ONLY PROBE v3.0")
+            json_tmp = json_path.with_suffix(json_path.suffix + ".tmp")
+            md_tmp = md_path.with_suffix(md_path.suffix + ".tmp")
+            payload = json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False)
+            json_tmp.write_text(payload, encoding="utf-8")
+            md_tmp.write_text(build_markdown(report), encoding="utf-8")
+            os.replace(json_tmp, json_path)
+            os.replace(md_tmp, md_path)
+            print("\nMT5 INTELLIGENCE — READ-ONLY PROBE v3.1")
             print("Status:", report["status"])
             print("Symbols:", report["symbol_counts"])
             print("Gold candidates:", [x["name"] for x in report["gold_candidates"]])
@@ -646,7 +670,13 @@ def main() -> int:
             print("Trading functions called: False")
             print("Market Watch changed: False")
         except Exception as exc:
-            print("Could not write report files:", repr(exc))
+            for tmp_path in (json_path.with_suffix(json_path.suffix + ".tmp"),
+                             md_path.with_suffix(md_path.suffix + ".tmp")):
+                try:
+                    tmp_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
+            print("Could not write report files:", type(exc).__name__)
             return_code = 4
 
     return return_code
