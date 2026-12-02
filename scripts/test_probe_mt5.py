@@ -292,7 +292,24 @@ class ProbeValidationTests(unittest.TestCase):
             self.assertNotIn("company", json.dumps(report).lower())
             self.assertNotIn("server", json.dumps(report).lower())
             self.assertNotIn("description", json.dumps(report).lower())
-            self.assertNotIn("path", json.dumps(report).lower())
+            serialized = json.dumps(report).lower()
+            # Check actual report content, not the generic word "path" in warnings.
+            def contains_key(value, target):
+                if isinstance(value, dict):
+                    return any(
+                        str(key).lower() == target or contains_key(item, target)
+                        for key, item in value.items()
+                    )
+                if isinstance(value, list):
+                    return any(contains_key(item, target) for item in value)
+                return False
+
+            self.assertFalse(contains_key(report, "path"))
+            # JSON escapes backslashes; normalize them before checking sentinels.
+            normalized = serialized.replace("\\\\", "\\")
+            self.assertNotIn(r"forex\majors", normalized)
+            self.assertNotIn(r"metals\gold", normalized)
+            self.assertNotIn(tmp.lower(), normalized)
             self.assertEqual(manifest["json_sha256"],
                              hashlib.sha256(report_path.read_bytes()).hexdigest())
 
