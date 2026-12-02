@@ -29,6 +29,9 @@ import numbers
 import os
 import platform
 import hashlib
+import re
+import stat
+import tempfile
 import uuid
 import sys
 from datetime import datetime, timezone
@@ -55,6 +58,24 @@ HISTORY_REQUESTS = [1000, 10000, 100000, 300000]
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def prepare_output_directory(path: str | Path) -> Path:
+    requested = Path(path).expanduser()
+    requested.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if requested.is_symlink():
+        raise ValueError("output_directory_symlink_not_allowed")
+    resolved = requested.resolve(strict=True)
+    if not resolved.is_dir():
+        raise NotADirectoryError("output_directory_not_directory")
+    return resolved
+
+
+def output_directory_security(path: Path) -> str:
+    if os.name == "nt":
+        return "windows_acl_inherited_not_verified"
+    mode = stat.S_IMODE(path.stat().st_mode)
+    return "private" if mode & 0o077 == 0 else "directory_permissions_not_private"
 
 
 def json_safe(value: Any) -> Any:
@@ -151,8 +172,7 @@ def symbol_snapshot(info: Any) -> dict[str, Any]:
     # Explicit public-report allowlist: omit broker-specific descriptions, paths,
     # ISINs, contract details and other potentially identifying metadata.
     fields = [
-        "name", "currency_base", "currency_profit", "digits", "point",
-        "spread", "visible", "trade_mode"
+        "name", "digits", "point", "visible"
     ]
     d = object_dict(info, fields)
     d["classification"] = classify_symbol(info)
@@ -183,6 +203,71 @@ def valid_epoch_seconds(value: Any) -> bool:
         return False
 
 
+KNOWN_TICK_FLAGS_MASK = 2 | 4 | 8 | 16 | 32 | 64
+
+
+def validate_tick_data(tick: dict[str, Any]) -> tuple[dict[str, Any], dict[str, bool], list[str]]:
+    """Validate MqlTick fields against their documented scalar types and ranges.
+
+    Zero Last/volume values are valid for instruments that do not report trades.
+    Bid/Ask positivity is deliberately not assumed for every instrument class.
+    """
+    normalized = dict(tick)
+    validation: dict[str, bool] = {}
+    reasons: list[str] = []
+
+    integer_fields = {
+        "time": (1, (1 << 63) - 1),
+        "time_msc": (0, (1 << 63) - 1),
+        "volume": (0, (1 << 64) - 1),
+        "flags": (0, (1 << 32) - 1),
+    }
+    for field, (minimum, maximum) in integer_fields.items():
+        try:
+            value = strict_integer(tick[field])
+            valid = minimum <= value <= maximum
+            if valid:
+                normalized[field] = value
+        except (KeyError, TypeError, ValueError, OverflowError):
+            valid = False
+        validation[f"{field}_in_range_integer"] = valid
+        if not valid:
+            reasons.append(f"invalid_{field}")
+
+    for field in ("bid", "ask", "last", "volume_real"):
+        try:
+            value = strict_real(tick[field])
+            normalized[field] = value
+            valid = field != "volume_real" or value >= 0
+        except (KeyError, TypeError, ValueError, OverflowError):
+            valid = False
+        validation[f"{field}_finite_real"] = valid
+        if not valid:
+            reasons.append(f"invalid_{field}")
+
+    validation["ask_not_below_bid"] = (
+        validation["bid_finite_real"]
+        and validation["ask_finite_real"]
+        and normalized["ask"] >= normalized["bid"]
+    )
+    if not validation["ask_not_below_bid"]:
+        reasons.append("ask_below_bid_or_unavailable")
+
+    if validation["time_in_range_integer"] and validation["time_msc_in_range_integer"]:
+        time_msc = normalized["time_msc"]
+        validation["time_msc_matches_time"] = (
+            time_msc == 0 or time_msc // 1000 == normalized["time"]
+        )
+    else:
+        validation["time_msc_matches_time"] = False
+    if not validation["time_msc_matches_time"]:
+        reasons.append("time_msc_time_mismatch")
+
+    if validation["flags_in_range_integer"]:
+        normalized["unknown_flags_bits"] = normalized["flags"] & ~KNOWN_TICK_FLAGS_MASK
+    return normalized, validation, reasons
+
+
 def analyze_rates(rates: Any, timeframe_seconds: int) -> dict[str, Any]:
     if rates is None:
         return {"returned": 0, "response_status": "api_error", "error": safe_error(mt5.last_error())}
@@ -207,8 +292,8 @@ def analyze_rates(rates: Any, timeframe_seconds: int) -> dict[str, Any]:
             reason = None
             if row["time"] <= 0:
                 reason = "invalid_timestamp"
-            elif not all(math.isfinite(v) and v > 0 for v in prices):
-                reason = "invalid_price"
+            elif not all(math.isfinite(v) for v in prices):
+                reason = "non_finite_price"
             elif row["high"] < max(row["open"], row["close"], row["low"]):
                 reason = "ohlc_high_invariant"
             elif row["low"] > min(row["open"], row["close"], row["high"]):
@@ -229,24 +314,26 @@ def analyze_rates(rates: Any, timeframe_seconds: int) -> dict[str, Any]:
     times = [x["time"] for x in rows]
     duplicates = len(times) - len(set(times))
     out_of_order = sum(1 for i in range(1, len(times)) if times[i] < times[i - 1])
+    chronological_rows = sorted(rows, key=lambda row: row["time"])
+    chronological_times = [row["time"] for row in chronological_rows]
     # OHLC invariant violations are rejected above; accepted rows cannot be anomalous.
     anomalies: list[dict[str, Any]] = []
 
     gaps = []
-    for i in range(1, len(times)):
-        delta = times[i] - times[i - 1]
+    for i in range(1, len(chronological_times)):
+        delta = chronological_times[i] - chronological_times[i - 1]
         if delta > timeframe_seconds:
             gaps.append({
-                "from_epoch_seconds": times[i - 1],
-                "to_epoch_seconds": times[i],
+                "from_epoch_seconds": chronological_times[i - 1],
+                "to_epoch_seconds": chronological_times[i],
                 "seconds": delta,
                 "expected_seconds": timeframe_seconds,
                 "excess_seconds": delta - timeframe_seconds,
             })
 
     zero_tick = sum(1 for r in rows if r["tick_volume"] == 0)
-    first_time = times[0] if times else None
-    last_time = times[-1] if times else None
+    first_time = chronological_times[0] if chronological_times else None
+    last_time = chronological_times[-1] if chronological_times else None
     return {
         "returned": len(rows),
         "response_status": "populated" if rows else "all_rows_rejected",
@@ -255,6 +342,7 @@ def analyze_rates(rates: Any, timeframe_seconds: int) -> dict[str, Any]:
         "time_basis": "raw MT5 epoch seconds; UTC interpretation not asserted",
         "duplicates": duplicates,
         "out_of_order": out_of_order,
+        "received_order_chronological": out_of_order == 0,
         "ohlc_anomaly_count": len(anomalies),
         "ohlc_anomalies_sample": anomalies[:20],
         "zero_tick_volume_count": zero_tick,
@@ -264,8 +352,8 @@ def analyze_rates(rates: Any, timeframe_seconds: int) -> dict[str, Any]:
         "first_bar_epoch_seconds": first_time,
         "last_bar_epoch_seconds": last_time,
         "last_bar_closed_status": "undetermined_time_basis_unverified",
-        "first_bar": rows[0] if rows else None,
-        "last_bar": rows[-1] if rows else None,
+        "first_bar": chronological_rows[0] if chronological_rows else None,
+        "last_bar": chronological_rows[-1] if chronological_rows else None,
     }
 
 
@@ -403,39 +491,155 @@ def build_markdown(report: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _write_fsynced_temp(directory: Path, final_name: str, payload: bytes) -> Path:
+    fd, temp_name = tempfile.mkstemp(
+        prefix=f".{final_name}.", suffix=".tmp", dir=str(directory)
+    )
+    temp_path = Path(temp_name)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
+        return temp_path
+    except Exception:
+        temp_path.unlink(missing_ok=True)
+        raise
+
+
+def _fsync_directory(directory: Path) -> str:
+    if os.name == "nt":
+        return "not_supported_on_windows"
+    fd = os.open(str(directory), os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    return "completed"
+
+
+def _safe_manifest_filename(value: Any) -> bool:
+    return (
+        isinstance(value, str)
+        and bool(value)
+        and value not in (".", "..")
+        and "/" not in value
+        and "\\" not in value
+        and Path(value).name == value
+    )
+
+
+def verify_report_manifest(manifest_path: Path) -> dict[str, Any]:
+    """Independently verify the manifest, artifact names, hashes and run identity."""
+    if manifest_path.is_symlink() or not manifest_path.is_file():
+        raise ValueError("manifest_missing_or_symlink")
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise ValueError("manifest_unreadable") from exc
+    if not isinstance(manifest, dict) or manifest.get("schema") != "mt5_probe_artifact_manifest/2":
+        raise ValueError("manifest_schema_invalid")
+    run_id = manifest.get("run_id")
+    if not isinstance(run_id, str) or not run_id:
+        raise ValueError("manifest_run_id_invalid")
+    parent = manifest_path.parent.resolve(strict=True)
+    verified: dict[str, Path] = {}
+    for kind, filename_key, hash_key in (
+        ("json", "json_file", "json_sha256"),
+        ("markdown", "markdown_file", "markdown_sha256"),
+    ):
+        filename = manifest.get(filename_key)
+        digest = manifest.get(hash_key)
+        if not _safe_manifest_filename(filename):
+            raise ValueError(f"{kind}_filename_invalid")
+        if not isinstance(digest, str) or re.fullmatch(r"[0-9a-f]{64}", digest) is None:
+            raise ValueError(f"{kind}_hash_invalid")
+        artifact = parent / filename
+        if artifact.is_symlink() or not artifact.is_file():
+            raise ValueError(f"{kind}_artifact_missing_or_symlink")
+        content = artifact.read_bytes()
+        if hashlib.sha256(content).hexdigest() != digest:
+            raise ValueError(f"{kind}_hash_mismatch")
+        verified[kind] = artifact
+    try:
+        report = json.loads(verified["json"].read_text(encoding="utf-8"))
+        verified["markdown"].read_text(encoding="utf-8")
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise ValueError("artifact_content_invalid") from exc
+    if not isinstance(report, dict) or report.get("run_id") != run_id:
+        raise ValueError("artifact_run_id_mismatch")
+    return {"valid": True, "run_id": run_id, "json_file": verified["json"].name,
+            "markdown_file": verified["markdown"].name}
+
+
 def write_report_artifacts(
     report: dict[str, Any],
     json_path: Path,
     md_path: Path,
     manifest_path: Path,
-) -> dict[str, str]:
-    """Publish a JSON/Markdown pair; the manifest is the only commit marker."""
-    json_tmp = json_path.with_suffix(json_path.suffix + ".tmp")
-    md_tmp = md_path.with_suffix(md_path.suffix + ".tmp")
-    manifest_tmp = manifest_path.with_suffix(manifest_path.suffix + ".tmp")
-    try:
-        payload = json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False)
-        json_tmp.write_text(payload, encoding="utf-8")
-        md_tmp.write_text(build_markdown(report), encoding="utf-8")
-        os.replace(json_tmp, json_path)
-        os.replace(md_tmp, md_path)
+) -> dict[str, Any]:
+    """Publish a verified JSON/Markdown pair with unique temp files and a final marker.
 
+    Each artifact is fsynced before publication. The manifest is written last.
+    A consumer must call verify_report_manifest and ignore files without a valid marker.
+    """
+    parents = {p.parent.resolve(strict=True) for p in (json_path, md_path, manifest_path)}
+    if len(parents) != 1:
+        raise ValueError("artifact_paths_must_share_directory")
+    directory = next(iter(parents))
+    run_id = report.get("run_id")
+    if not isinstance(run_id, str) or not run_id:
+        raise ValueError("report_run_id_required")
+
+    final_paths = (json_path, md_path, manifest_path)
+    reserved: list[Path] = []
+    temporary: list[Path] = []
+    try:
+        # O_EXCL prevents two writers from claiming the same final artifact names.
+        for final_path in final_paths:
+            fd = os.open(
+                str(final_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600
+            )
+            os.close(fd)
+            reserved.append(final_path)
+
+        json_bytes = json.dumps(
+            report, ensure_ascii=False, indent=2, allow_nan=False
+        ).encode("utf-8")
+        markdown_bytes = build_markdown(report).encode("utf-8")
+
+        for final_path, payload in ((json_path, json_bytes), (md_path, markdown_bytes)):
+            temp_path = _write_fsynced_temp(directory, final_path.name, payload)
+            temporary.append(temp_path)
+            os.replace(temp_path, final_path)
+            temporary.remove(temp_path)
+
+        directory_fsync = _fsync_directory(directory)
         manifest = {
-            "schema": "mt5_probe_artifact_manifest/1",
+            "schema": "mt5_probe_artifact_manifest/2",
+            "run_id": run_id,
+            "generated_utc": report.get("generated_utc"),
             "json_file": json_path.name,
-            "json_sha256": hashlib.sha256(json_path.read_bytes()).hexdigest(),
+            "json_sha256": hashlib.sha256(json_bytes).hexdigest(),
             "markdown_file": md_path.name,
-            "markdown_sha256": hashlib.sha256(md_path.read_bytes()).hexdigest(),
+            "markdown_sha256": hashlib.sha256(markdown_bytes).hexdigest(),
+            "file_fsync": True,
+            "directory_fsync": directory_fsync,
         }
-        manifest_tmp.write_text(
-            json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
+        manifest_bytes = json.dumps(
+            manifest, ensure_ascii=False, indent=2, allow_nan=False
+        ).encode("utf-8")
+        manifest_tmp = _write_fsynced_temp(directory, manifest_path.name, manifest_bytes)
+        temporary.append(manifest_tmp)
         os.replace(manifest_tmp, manifest_path)
+        temporary.remove(manifest_tmp)
+        if directory_fsync == "completed":
+            _fsync_directory(directory)
         return manifest
     except Exception:
-        for tmp_path in (json_tmp, md_tmp, manifest_tmp):
+        for path in temporary + reserved:
             try:
-                tmp_path.unlink(missing_ok=True)
+                path.unlink(missing_ok=True)
             except OSError:
                 pass
         raise
@@ -452,10 +656,9 @@ def main() -> int:
                              "Only inspected if already visible; never auto-selects it.")
     args = parser.parse_args()
 
-    output_dir = Path(args.output_dir).expanduser()
     try:
-        output_dir.mkdir(parents=True, exist_ok=True)
-    except OSError as exc:
+        output_dir = prepare_output_directory(args.output_dir)
+    except (OSError, ValueError) as exc:
         print("Could not prepare report directory:", type(exc).__name__)
         return 4
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S_%f") + "_" + uuid.uuid4().hex[:8]
@@ -466,6 +669,7 @@ def main() -> int:
     report: dict[str, Any] = {
         "schema": "mt5_intelligence_readonly_probe/3.1",
         "probe_version": SCRIPT_VERSION,
+        "run_id": stamp,
         "generated_utc": utc_now(),
         "status": "STARTED",
         "environment": {
@@ -491,8 +695,14 @@ def main() -> int:
             "market_watch_changed": False,
             "password_requested": False,
             "evidence_level": "probe_source_assertion_only; not an independent runtime attestation",
+            "artifact_directory_permissions": output_directory_security(output_dir),
         },
     }
+
+    if report["execution_safety"]["artifact_directory_permissions"] != "private":
+        report["warnings"].append(
+            "Artifact directory access is not proven private on this platform or path."
+        )
 
     initialized = False
     return_code = 3
@@ -518,9 +728,7 @@ def main() -> int:
                 report["terminal"]["info"] = {}
             else:
                 terminal_fields = object_dict(terminal, [
-                    "connected", "trade_allowed", "tradeapi_disabled", "dlls_allowed",
-                    "community_account", "community_connection", "build", "maxbars",
-                    "codepage", "ping_last", "language", "retransmission"
+                    "connected", "build", "maxbars"
                 ])
                 if "_serialization_error" in terminal_fields:
                     report["errors"].append({
@@ -547,14 +755,9 @@ def main() -> int:
                         "reason": "serialization_failed",
                     }
                 else:
-                    report["account_summary"] = {
-                        "available": True,
-                        "login_masked": mask_login(a.get("login")),
-                        "currency": a.get("currency"),
-                        "trade_mode": a.get("trade_mode"),
-                        "account_trade_allowed": a.get("trade_allowed"),
-                        "account_trade_expert": a.get("trade_expert"),
-                    }
+                    # Account identifiers and account-specific settings are omitted
+                    # until SEC-001's data-classification policy is approved.
+                    report["account_summary"] = {"available": True}
             else:
                 report["account_summary"] = {
                     "available": False,
@@ -603,10 +806,7 @@ def main() -> int:
                 {
                     "name": s.get("name"),
                     "visible": s.get("visible"),
-                    "currency_base": s.get("currency_base"),
-                    "currency_profit": s.get("currency_profit"),
                     "digits": s.get("digits"),
-                    "trade_mode": s.get("trade_mode"),
                 } for s in gold
             ]
 
@@ -619,9 +819,7 @@ def main() -> int:
                     "name": s.get("name"),
                     "classification": s.get("classification"),
                     "visible": s.get("visible"),
-                    "currency_base": s.get("currency_base"),
-                    "currency_profit": s.get("currency_profit"),
-                    "trade_mode": s.get("trade_mode"),
+                    # Only allowlisted public instrument identifiers are reported.
                 } for s in examples
             ]
 
@@ -640,6 +838,9 @@ def main() -> int:
                             "tick": {},
                             "last_error": safe_error(mt5.last_error()),
                         }
+                        report["warnings"].append(
+                            f"Tick API returned no data for visible symbol {name}."
+                        )
                     else:
                         td = object_dict(tick, ["time", "time_msc", "bid", "ask", "last", "volume", "volume_real", "flags"])
                         if "_serialization_error" in td:
@@ -647,44 +848,41 @@ def main() -> int:
                                 "status": "TICK_SERIALIZATION_ERROR",
                                 "reason": {"type": td["_serialization_error"]},
                             }
+                            report["errors"].append({
+                                "stage": "tick_serialization",
+                                "symbol": name,
+                                "reason": {"type": td["_serialization_error"]},
+                            })
                             continue
-                        tick_time = td.get("time")
-                        bid = td.get("bid")
-                        ask = td.get("ask")
-                        timestamp_ok = valid_epoch_seconds(tick_time)
-                        try:
-                            bid_value = strict_real(bid)
-                            bid_ok = bid_value > 0
-                        except (TypeError, ValueError, OverflowError):
-                            bid_value = None
-                            bid_ok = False
-                        try:
-                            ask_value = strict_real(ask)
-                            ask_ok = ask_value > 0
-                        except (TypeError, ValueError, OverflowError):
-                            ask_value = None
-                            ask_ok = False
-                        spread_ok = (
-                            bid_ok and ask_ok and ask_value >= bid_value
+                        normalized_tick, validation, reasons = validate_tick_data(td)
+                        tick_status = (
+                            "TICK_OK" if all(validation.values())
+                            else "TICK_RETURNED_BUT_INVALID"
                         )
-                        tick_status = "TICK_OK" if timestamp_ok and spread_ok else "TICK_RETURNED_BUT_INVALID"
                         report["tick_results"][name] = {
                             "status": tick_status,
-                            "tick": td,
-                            "time_epoch_seconds": tick_time,
+                            "tick": normalized_tick,
+                            "time_epoch_seconds": normalized_tick.get("time"),
                             "time_utc_interpretation": "not_asserted",
-                            "validation": {
-                                "positive_finite_timestamp": timestamp_ok,
-                                "positive_finite_bid": bid_ok,
-                                "positive_finite_ask": ask_ok,
-                                "ask_not_below_bid": spread_ok,
-                            },
+                            "validation": validation,
+                            "validation_errors": reasons,
                         }
+                        if tick_status != "TICK_OK":
+                            report["errors"].append({
+                                "stage": "tick_validation",
+                                "symbol": name,
+                                "reason": {"failed_checks": reasons},
+                            })
                 except Exception as exc:
                     report["tick_results"][name] = {
                         "status": "EXCEPTION",
                         "reason": safe_exception(exc),
                     }
+                    report["errors"].append({
+                        "stage": "tick_exception",
+                        "symbol": name,
+                        "reason": safe_exception(exc),
+                    })
 
             # History target list: all visible gold symbols plus explicit visible symbols.
             requested_history_names = set(args.history_symbol)
@@ -725,9 +923,14 @@ def main() -> int:
                                 f"History API returned an empty successful response for {symbol}/{tf_name}/{requested_count}."
                             )
                         elif result.get("response_status") == "all_rows_rejected":
-                            report["warnings"].append(
-                                f"All returned history rows were rejected for {symbol}/{tf_name}/{requested_count}."
-                            )
+                            report["errors"].append({
+                                "stage": "history_all_rows_rejected",
+                                "symbol": symbol,
+                                "timeframe": tf_name,
+                                "requested": requested_count,
+                                "rejected_rows": result.get("rejected_rows", 0),
+                                "reason": result.get("rejection_reasons", {}),
+                            })
                 report["gold_history"][symbol] = symbol_result
 
             # Store the complete metadata inventory in JSON for auditability.
@@ -739,6 +942,10 @@ def main() -> int:
             if not symbols_api_error and not snapshots:
                 report["warnings"].append(
                     "symbols_get returned an empty successful response."
+                )
+            if snapshots and not visible_symbols:
+                report["warnings"].append(
+                    "No symbols were visible in Market Watch; no Tick or history data was inspected."
                 )
             report["status"] = "COMPLETED_WITH_ERRORS" if report["errors"] else "COMPLETED"
             return_code = 1 if report["errors"] else 0
@@ -771,12 +978,10 @@ def main() -> int:
             print("\nMT5 INTELLIGENCE — READ-ONLY PROBE v3.1")
             print("Status:", report["status"])
             print("Symbols:", report["symbol_counts"])
-            print("Gold candidates:", [x["name"] for x in report["gold_candidates"]])
-            print("History symbols:", list(report["gold_history"].keys()))
+            print("Gold candidate count:", len(report["gold_candidates"]))
+            print("History symbol count:", len(report["gold_history"]))
             print("Errors:", len(report["errors"]))
-            print("JSON:", json_path)
-            print("Markdown:", md_path)
-            print("Manifest:", manifest_path)
+            print("Artifacts: written; filesystem paths and instrument identifiers omitted")
             print("Orders submitted: False")
             print("Trading functions called: False")
             print("Market Watch changed: False")

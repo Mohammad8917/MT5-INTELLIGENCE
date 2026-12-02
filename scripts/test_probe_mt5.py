@@ -1,8 +1,12 @@
 """Offline unit tests for the MT5 probe; no terminal or network access required."""
 import importlib.util
+import contextlib
 import hashlib
+import io
 import json
 import math
+import os
+import random
 import sys
 import tempfile
 import types
@@ -98,6 +102,74 @@ class ProbeValidationTests(unittest.TestCase):
         self.assertEqual(probe.strict_real(12), 12.0)
         self.assertEqual(probe.strict_real(12.5), 12.5)
 
+    def test_zero_and_negative_ohlc_prices_are_allowed_without_instrument_contract(self):
+        result = probe.analyze_rates(
+            [rate(open=-2.0, high=1.0, low=-3.0, close=0.0)], 60
+        )
+        self.assertEqual(result["returned"], 1)
+        self.assertEqual(result["rejected_rows"], 0)
+
+    def test_history_extrema_are_chronological_but_source_order_is_reported(self):
+        result = probe.analyze_rates(
+            [rate(time=1_700_000_120), rate(time=1_700_000_000)], 60
+        )
+        self.assertEqual(result["out_of_order"], 1)
+        self.assertFalse(result["received_order_chronological"])
+        self.assertEqual(result["first_bar_epoch_seconds"], 1_700_000_000)
+        self.assertEqual(result["last_bar_epoch_seconds"], 1_700_000_120)
+        self.assertEqual(result["first_bar"]["time"], 1_700_000_000)
+        self.assertEqual(result["last_bar"]["time"], 1_700_000_120)
+
+    def test_seeded_property_checks_for_ohlc_invariants_and_finite_prices(self):
+        rng = random.Random(20261202)
+        for _ in range(500):
+            low = rng.uniform(-1_000_000, 1_000_000)
+            high = low + rng.uniform(0, 1_000_000)
+            open_price = rng.uniform(low, high)
+            close_price = rng.uniform(low, high)
+            result = probe.analyze_rates(
+                [rate(open=open_price, high=high, low=low, close=close_price)], 60
+            )
+            self.assertEqual(result["returned"], 1)
+            self.assertEqual(result["rejected_rows"], 0)
+
+    def test_tick_validator_checks_documented_fields_and_allows_zero_trade_fields(self):
+        tick = {
+            "time": 1_700_000_000, "time_msc": 1_700_000_000_123,
+            "bid": -0.5, "ask": 0.0, "last": 0.0,
+            "volume": 0, "volume_real": 0.0, "flags": 6,
+        }
+        normalized, validation, reasons = probe.validate_tick_data(tick)
+        self.assertTrue(all(validation.values()))
+        self.assertEqual(reasons, [])
+        self.assertEqual(normalized["unknown_flags_bits"], 0)
+
+    def test_tick_validator_rejects_timestamp_mismatch_and_integer_overflow(self):
+        tick = {
+            "time": 1_700_000_000, "time_msc": 1_700_000_002_000,
+            "bid": 1.0, "ask": 1.1, "last": 0.0,
+            "volume": -1, "volume_real": 0.0, "flags": 1 << 32,
+        }
+        _, validation, reasons = probe.validate_tick_data(tick)
+        self.assertFalse(validation["time_msc_matches_time"])
+        self.assertFalse(validation["volume_in_range_integer"])
+        self.assertFalse(validation["flags_in_range_integer"])
+        self.assertIn("time_msc_time_mismatch", reasons)
+        self.assertIn("invalid_volume", reasons)
+        self.assertIn("invalid_flags", reasons)
+
+    def test_tick_validator_rejects_invalid_last_and_negative_real_volume(self):
+        tick = {
+            "time": 1_700_000_000, "time_msc": 1_700_000_000_000,
+            "bid": 1.0, "ask": 1.1, "last": math.nan,
+            "volume": 0, "volume_real": -0.1, "flags": 0,
+        }
+        _, validation, reasons = probe.validate_tick_data(tick)
+        self.assertFalse(validation["last_finite_real"])
+        self.assertFalse(validation["volume_real_finite_real"])
+        self.assertIn("invalid_last", reasons)
+        self.assertIn("invalid_volume_real", reasons)
+
     def test_tick_real_validation_rejects_bool_and_numeric_strings(self):
         for value in (True, False, "1.25", math.nan, math.inf):
             with self.subTest(value=value):
@@ -160,6 +232,7 @@ class ProbeValidationTests(unittest.TestCase):
                          trade_allowed=False, trade_expert=False,
                          server="PRIVATE-BROKER-SERVER", company="PRIVATE-BROKER")
         with tempfile.TemporaryDirectory() as tmp:
+            captured = io.StringIO()
             with patch.object(sys, "argv", ["probe_mt5.py", "--output-dir", tmp]), patch.multiple(
                     probe.mt5,
                     initialize=lambda **kwargs: True,
@@ -172,16 +245,18 @@ class ProbeValidationTests(unittest.TestCase):
                     last_error=lambda: (0, "ok"),
                     shutdown=lambda: True,
                     create=True,
-                 ):
+                 ), contextlib.redirect_stdout(captured):
                 exit_code = probe.main()
+            self.assertNotIn(tmp, captured.getvalue())
+            self.assertNotIn("Manifest:", captured.getvalue())
 
-            self.assertEqual(exit_code, 0)
+            self.assertEqual(exit_code, 1)
             report_path = next(p for p in Path(tmp).glob("*.json")
                                 if not p.name.endswith(".manifest.json"))
             manifest_path = next(Path(tmp).glob("*.manifest.json"))
             report = json.loads(report_path.read_text(encoding="utf-8"))
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-            self.assertEqual(report["status"], "COMPLETED_WITH_WARNINGS")
+            self.assertEqual(report["status"], "COMPLETED_WITH_ERRORS")
             self.assertEqual(report["symbol_counts"]["total"], 3)
             self.assertEqual(report["tick_results"]["EURUSD"]["status"],
                              "TICK_RETURNED_BUT_INVALID")
@@ -192,6 +267,13 @@ class ProbeValidationTests(unittest.TestCase):
             self.assertEqual(len(report["gold_history"]["XAUUSD"]["timeframes"]), 5)
             self.assertNotIn("PRIVATE-BROKER-SERVER", report_path.read_text(encoding="utf-8"))
             self.assertNotIn("PRIVATE-BROKER", report_path.read_text(encoding="utf-8"))
+            self.assertEqual(report["account_summary"], {"available": True})
+            self.assertNotIn("login_masked", report["account_summary"])
+            self.assertNotIn("currency", report["account_summary"])
+            self.assertNotIn("company", json.dumps(report).lower())
+            self.assertNotIn("server", json.dumps(report).lower())
+            self.assertNotIn("description", json.dumps(report).lower())
+            self.assertNotIn("path", json.dumps(report).lower())
             self.assertEqual(manifest["json_sha256"],
                              hashlib.sha256(report_path.read_bytes()).hexdigest())
 
@@ -320,7 +402,12 @@ class ProbeValidationTests(unittest.TestCase):
             self.assertTrue(manifest_path.exists())
             self.assertEqual(manifest["json_sha256"], hashlib.sha256(jp.read_bytes()).hexdigest())
             self.assertEqual(manifest["markdown_sha256"], hashlib.sha256(mp.read_bytes()).hexdigest())
-            self.assertEqual(json.loads(manifest_path.read_text())["schema"], "mt5_probe_artifact_manifest/1")
+            self.assertEqual(json.loads(manifest_path.read_text())["schema"], "mt5_probe_artifact_manifest/2")
+            self.assertTrue(probe.verify_report_manifest(manifest_path)["valid"])
+            self.assertTrue(manifest["file_fsync"])
+            if os.name != "nt":
+                self.assertEqual(jp.stat().st_mode & 0o777, 0o600)
+                self.assertEqual(mp.stat().st_mode & 0o777, 0o600)
 
     def test_partial_pair_failure_never_publishes_manifest(self):
         report = self._minimal_report()
@@ -340,15 +427,56 @@ class ProbeValidationTests(unittest.TestCase):
             with patch.object(probe.os, "replace", side_effect=fail_second_replace):
                 with self.assertRaises(OSError):
                     probe.write_report_artifacts(report, jp, mp, manifest_path)
-            self.assertTrue(jp.exists())
+            self.assertFalse(jp.exists())
+            self.assertFalse(mp.exists())
             self.assertFalse(manifest_path.exists())
-            self.assertFalse(Path(str(jp) + ".tmp").exists())
-            self.assertFalse(Path(str(mp) + ".tmp").exists())
+            self.assertEqual(list(root.iterdir()), [])
+
+    def test_manifest_verifier_detects_tampering(self):
+        report = self._minimal_report()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            jp, mp, manifest_path = root / "probe.json", root / "probe.md", root / "probe.manifest.json"
+            probe.write_report_artifacts(report, jp, mp, manifest_path)
+            jp.write_text(jp.read_text(encoding="utf-8") + " ", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "json_hash_mismatch"):
+                probe.verify_report_manifest(manifest_path)
+
+    def test_concurrent_publications_do_not_share_temporary_files(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            def publish(index):
+                report = self._minimal_report()
+                report["run_id"] = f"run-{index}"
+                jp, mp, manifest = (
+                    root / f"probe-{index}.json",
+                    root / f"probe-{index}.md",
+                    root / f"probe-{index}.manifest.json",
+                )
+                probe.write_report_artifacts(report, jp, mp, manifest)
+                return probe.verify_report_manifest(manifest)["valid"]
+            with ThreadPoolExecutor(max_workers=4) as executor:
+                self.assertTrue(all(executor.map(publish, range(4))))
+            self.assertEqual(len(list(root.glob("*.manifest.json"))), 4)
+            self.assertEqual(list(root.glob("*.tmp")), [])
+
+    def test_output_directory_symlink_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "real"
+            target.mkdir()
+            link = root / "link"
+            link.symlink_to(target, target_is_directory=True)
+            with self.assertRaisesRegex(ValueError, "output_directory_symlink_not_allowed"):
+                probe.prepare_output_directory(link)
 
     @staticmethod
     def _minimal_report():
         return {
             "probe_version": "3.1",
+            "run_id": "test-run",
             "generated_utc": "2026-01-01T00:00:00+00:00",
             "status": "COMPLETED",
             "errors": [],
