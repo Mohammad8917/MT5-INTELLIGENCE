@@ -1,0 +1,31 @@
+name: Probe offline tests
+
+on:
+  pull_request:
+    paths:
+      - "scripts/probe_mt5.py"
+      - "scripts/test_probe_mt5.py"
+      - ".github/workflows/probe-tests.yml"
+  push:
+    branches:
+      - "fix/phase0-probe-redaction-validation"
+    paths:
+      - "scripts/probe_mt5.py"
+      - "scripts/test_probe_mt5.py"
+      - ".github/workflows/probe-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  offline-probe-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile probe and tests
+        run: python -m py_compile scripts/probe_mt5.py scripts/test_probe_mt5.py
+      - name: Run offline unit tests
+        run: python -m unittest discover -s scripts -p "test_probe_mt5.py" -v
