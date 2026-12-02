@@ -156,6 +156,18 @@ class ProbeValidationTests(unittest.TestCase):
         self.assertIn("invalid_volume", reasons)
         self.assertIn("invalid_flags", reasons)
 
+    def test_tick_validator_rejects_zero_millisecond_timestamp(self):
+        tick = {
+            "time": 1_700_000_000, "time_msc": 0,
+            "bid": 1.0, "ask": 1.1, "last": 0.0,
+            "volume": 0, "volume_real": 0.0, "flags": 2,
+        }
+        _, validation, reasons = probe.validate_tick_data(tick)
+        self.assertFalse(validation["time_msc_in_range_integer"])
+        self.assertFalse(validation["time_msc_matches_time"])
+        self.assertIn("invalid_time_msc", reasons)
+        self.assertIn("time_msc_time_mismatch", reasons)
+
     def test_tick_validator_rejects_invalid_last_and_negative_real_volume(self):
         tick = {
             "time": 1_700_000_000, "time_msc": 1_700_000_000_000,
@@ -456,6 +468,32 @@ class ProbeValidationTests(unittest.TestCase):
             with ThreadPoolExecutor(max_workers=4) as executor:
                 self.assertTrue(all(executor.map(publish, range(4))))
             self.assertEqual(len(list(root.glob("*.manifest.json"))), 4)
+            self.assertEqual(list(root.glob("*.tmp")), [])
+
+    def test_same_target_concurrent_publication_has_one_winner(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            barrier = Barrier(2)
+            jp, mp, manifest = root / "same.json", root / "same.md", root / "same.manifest.json"
+
+            def publish(run_id):
+                report = self._minimal_report()
+                report["run_id"] = run_id
+                barrier.wait()
+                try:
+                    probe.write_report_artifacts(report, jp, mp, manifest)
+                    return "published"
+                except FileExistsError:
+                    return "collision"
+
+            with ThreadPoolExecutor(max_workers=2) as executor:
+                outcomes = list(executor.map(publish, ("run-a", "run-b")))
+            self.assertEqual(outcomes.count("published"), 1)
+            self.assertEqual(outcomes.count("collision"), 1)
+            self.assertTrue(probe.verify_report_manifest(manifest)["valid"])
             self.assertEqual(list(root.glob("*.tmp")), [])
 
     def test_output_directory_symlink_is_rejected(self):

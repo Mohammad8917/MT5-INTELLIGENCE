@@ -205,7 +205,7 @@ def validate_tick_data(tick: dict[str, Any]) -> tuple[dict[str, Any], dict[str, 
 
     integer_fields = {
         "time": (1, (1 << 63) - 1),
-        "time_msc": (0, (1 << 63) - 1),
+        "time_msc": (1, (1 << 63) - 1),
         "volume": (0, (1 << 64) - 1),
         "flags": (0, (1 << 32) - 1),
     }
@@ -243,7 +243,7 @@ def validate_tick_data(tick: dict[str, Any]) -> tuple[dict[str, Any], dict[str, 
     if validation["time_in_range_integer"] and validation["time_msc_in_range_integer"]:
         time_msc = normalized["time_msc"]
         validation["time_msc_matches_time"] = (
-            time_msc == 0 or time_msc // 1000 == normalized["time"]
+            time_msc // 1000 == normalized["time"]
         )
     else:
         validation["time_msc_matches_time"] = False
@@ -403,7 +403,7 @@ def build_markdown(report: dict[str, Any]) -> str:
         for item in report["gold_candidates"]:
             lines.append(
                 f"- `{item['name']}` | visible={item['visible']} | "
-                f"digits={item.get('digits')} | trade_mode={item.get('trade_mode')}"
+                f"digits={item.get('digits')} | classification={item.get('classification')}"
             )
     else:
         lines.append("- No gold instrument identified from metadata.")
@@ -412,8 +412,7 @@ def build_markdown(report: dict[str, Any]) -> str:
     for item in report["instrument_examples"]:
         lines.append(
             f"- `{item.get('name')}` — {item.get('classification')} — "
-            f"visible={item.get('visible')} — base={item.get('currency_base')} / "
-            f"profit={item.get('currency_profit')}"
+            f"visible={item.get('visible')}"
         )
     lines.append("")
     lines.append("## 5. Tick checks")
