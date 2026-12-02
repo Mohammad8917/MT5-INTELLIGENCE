@@ -239,6 +239,24 @@ class ProbeValidationTests(unittest.TestCase):
         self.assertEqual(failed["response_status"], "api_error")
         self.assertNotIn("hidden detail", repr(failed))
 
+    def test_fetch_history_distinguishes_api_none_exceptions_and_empty_data(self):
+        calls = {"count": 0}
+        def copy_rates(*args):
+            calls["count"] += 1
+            if calls["count"] == 1:
+                return None
+            if calls["count"] == 2:
+                raise RuntimeError("private broker response")
+            return []
+        with patch.object(probe.mt5, "copy_rates_from_pos", side_effect=copy_rates, create=True), patch.object(probe.mt5, "last_error", return_value=(-7, "private api text")):
+            results = probe.fetch_history("XAUUSD", "M15", 15, 900)
+        self.assertEqual(results["1000"]["response_status"], "api_error")
+        self.assertEqual(results["1000"]["error"], {"code": -7})
+        self.assertEqual(results["10000"]["exception"], {"type": "RuntimeError"})
+        self.assertEqual(results["100000"]["response_status"], "empty_successful_response")
+        self.assertEqual(results["300000"]["response_status"], "empty_successful_response")
+        self.assertNotIn("private", repr(results))
+
     def test_json_safe_normalizes_nonfinite_values(self):
         value = probe.json_safe({"nan": math.nan, "inf": math.inf, "ok": 1.5})
         self.assertIsNone(value["nan"])
