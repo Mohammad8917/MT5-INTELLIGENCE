@@ -770,3 +770,14 @@ SHA شاخه main هنگام این بازبینی همچنان `ab9429d058a3cf8
 **شاهد CI:** workflow با نام Probe offline tests در اجرای GitHub Actions شماره 46890851779 برای commit 3881e14bec27ba5cdb196a17ca1847a8bf7707df با نتیجه SUCCESS تمام شد. مراحل compile و اجرای unittest هر دو موفق بودند. این CI فقط آزمون آفلاین روی Ubuntu/Python 3.12 است؛ اجرای Windows/MetaTrader5 واقعی، تست رفتار نسخه واقعی پکیج MT5، آزمون crash/power-loss، concurrency چند فرایند و ممیزی مستقل runtime read-only را پوشش نمی‌دهد.
 
 این تکمیل، چهار سند مرجع و وضعیت تصمیم‌ها/Gateها را تغییر نمی‌دهد. PR همچنان Draft و Merge نشده است.
+
+
+### 18.5 تأیید CI پس از تکمیل گزارش Markdown — 2026-12-02
+
+پس از تکمیل نمایش schema نسخه 3.1 در Markdown، ثبت وضعیت inventory خالی و تفکیک account_info بدون داده، اجرای نهایی workflow برای commit زیر نیز موفق شد:
+
+- Commit:  `a92c892ca9a9ad18540801895840afd22a545614`
+- GitHub Actions run: `46891047310`
+- نتیجه: SUCCESS در هر دو مرحله Compile و Offline unit tests.
+
+بنابراین شواهد CI به آخرین تغییرات سورس Probe متصل است. تغییرات مستندات پس از آن، فقط همین گزارش و توضیح PR را به‌روزرسانی می‌کنند و کد/تست‌ها را تغییر نمی‌دهند.
