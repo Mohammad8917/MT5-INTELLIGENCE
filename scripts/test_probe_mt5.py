@@ -6,6 +6,7 @@ import math
 import sys
 import tempfile
 import types
+from fractions import Fraction
 import unittest
 from unittest.mock import patch
 from pathlib import Path
@@ -95,6 +96,7 @@ class ProbeValidationTests(unittest.TestCase):
         self.assertIsNone(value["nan"])
         self.assertIsNone(value["inf"])
         self.assertEqual(value["ok"], 1.5)
+        self.assertEqual(probe.json_safe(Fraction(1, 2)), 0.5)
         json.dumps(value, allow_nan=False)
 
     def test_exception_serialization_never_includes_message(self):
