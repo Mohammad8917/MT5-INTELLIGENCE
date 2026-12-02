@@ -35,7 +35,7 @@ from typing import Any
 try:
     import MetaTrader5 as mt5
 except Exception as exc:
-    print("ERROR: Cannot import MetaTrader5 package:", repr(exc))
+    print("ERROR: Cannot import MetaTrader5 package:", type(exc).__name__)
     raise SystemExit(2)
 
 
@@ -167,11 +167,12 @@ def valid_epoch_seconds(value: Any) -> bool:
 
 def analyze_rates(rates: Any, timeframe_seconds: int) -> dict[str, Any]:
     if rates is None:
-        return {"returned": 0, "error": json_safe(mt5.last_error())}
+        return {"returned": 0, "error": safe_error(mt5.last_error())}
     rows = []
+    rejected_rows = 0
     for r in rates:
         try:
-            rows.append({
+            row = {
                 "time": int(r["time"]),
                 "open": float(r["open"]),
                 "high": float(r["high"]),
@@ -180,20 +181,24 @@ def analyze_rates(rates: Any, timeframe_seconds: int) -> dict[str, Any]:
                 "tick_volume": int(r["tick_volume"]),
                 "spread": int(r["spread"]),
                 "real_volume": int(r["real_volume"]),
-            })
-        except Exception:
-            continue
-
-    rejected_rows = len(rates) - len(rows)
+            }
+            numeric_values = (row["open"], row["high"], row["low"], row["close"])
+            if (not valid_epoch_seconds(row["time"])
+                    or not all(math.isfinite(v) for v in numeric_values)
+                    or row["tick_volume"] < 0
+                    or row["spread"] < 0
+                    or row["real_volume"] < 0):
+                rejected_rows += 1
+                continue
+            rows.append(row)
+        except (KeyError, TypeError, ValueError, OverflowError):
+            rejected_rows += 1
     times = [x["time"] for x in rows]
     duplicates = len(times) - len(set(times))
     out_of_order = sum(1 for i in range(1, len(times)) if times[i] < times[i - 1])
     anomalies = []
     for i, r in enumerate(rows):
         values = (r["open"], r["high"], r["low"], r["close"])
-        if not all(math.isfinite(v) for v in values):
-            anomalies.append({"index": i, "time": r["time"], "reason": "non_finite_ohlc"})
-            continue
         if r["high"] < max(r["open"], r["close"], r["low"]):
             anomalies.append({"index": i, "time": r["time"], "reason": "high_below_ohlc_component"})
         if r["low"] > min(r["open"], r["close"], r["high"]):
@@ -230,7 +235,7 @@ def analyze_rates(rates: Any, timeframe_seconds: int) -> dict[str, Any]:
         "gap_samples": gaps[:20],
         "first_bar_epoch_seconds": first_time,
         "last_bar_epoch_seconds": last_time,
-        "last_bar_is_likely_forming_now": None,
+        "last_bar_closed_status": "undetermined_time_basis_unverified",
         "first_bar": rows[0] if rows else None,
         "last_bar": rows[-1] if rows else None,
     }
@@ -243,7 +248,7 @@ def fetch_history(symbol: str, tf_name: str, tf_value: int, tf_seconds: int) -> 
             rates = mt5.copy_rates_from_pos(symbol, tf_value, 0, count)
             results[str(count)] = analyze_rates(rates, tf_seconds)
             results[str(count)]["requested"] = count
-            results[str(count)]["api_last_error"] = json_safe(mt5.last_error())
+            results[str(count)]["api_last_error"] = safe_error(mt5.last_error())
         except Exception as exc:
             results[str(count)] = {
                 "requested": count,
@@ -257,7 +262,7 @@ def api_comparison(symbol: str, tf_value: int) -> dict[str, Any]:
     try:
         base = mt5.copy_rates_from_pos(symbol, tf_value, 0, 500)
         if base is None or len(base) == 0:
-            return {"status": "no_base_data", "last_error": json_safe(mt5.last_error())}
+            return {"status": "no_base_data", "last_error": safe_error(mt5.last_error())}
 
         first_epoch = int(base[0]["time"])
         last_epoch = int(base[-1]["time"])
@@ -289,7 +294,7 @@ def api_comparison(symbol: str, tf_value: int) -> dict[str, Any]:
             "first_epoch_seconds": first_epoch,
             "last_epoch_seconds": last_epoch,
             "time_basis": "raw MT5 epoch seconds; UTC interpretation not asserted",
-            "last_error_after_comparison": json_safe(mt5.last_error()),
+            "last_error_after_comparison": safe_error(mt5.last_error()),
             "note": "Comparison covers only this returned 500-bar window; it does not prove all API edge cases equivalent."
         }
     except Exception as exc:
@@ -421,13 +426,17 @@ def main() -> int:
     args = parser.parse_args()
 
     output_dir = Path(args.output_dir).expanduser()
-    output_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        output_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        print("Could not prepare report directory:", type(exc).__name__)
+        return 4
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
     json_path = output_dir / f"mt5_probe_v3_{stamp}.json"
     md_path = output_dir / f"mt5_probe_v3_{stamp}.md"
 
     report: dict[str, Any] = {
-        "schema": "mt5_intelligence_readonly_probe/3.0",
+        "schema": "mt5_intelligence_readonly_probe/3.1",
         "probe_version": SCRIPT_VERSION,
         "generated_utc": utc_now(),
         "status": "STARTED",
@@ -470,7 +479,7 @@ def main() -> int:
         else:
             initialized = True
             report["terminal"]["initialize"] = True
-            report["terminal"]["last_error_after_initialize"] = json_safe(mt5.last_error())
+            report["terminal"]["last_error_after_initialize"] = safe_error(mt5.last_error())
 
             terminal = mt5.terminal_info()
             version = mt5.version()
