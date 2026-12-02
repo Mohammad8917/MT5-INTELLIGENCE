@@ -288,6 +288,7 @@ def build_markdown(report: dict[str, Any]) -> str:
         f"- Trading functions called: `{safety['trade_functions_called']}`",
         f"- Hidden symbols selected: `{safety['hidden_symbols_selected']}`",
         f"- Market Watch changed by probe: `{safety['market_watch_changed']}`",
+        f"- Safety evidence level: `{safety.get('evidence_level', 'unspecified')}`",
         ""
     ]
     lines.append("## 2. Environment and terminal")
@@ -302,6 +303,7 @@ def build_markdown(report: dict[str, Any]) -> str:
     lines.append(f"- Total symbols returned by `symbols_get`: **{report['symbol_counts']['total']}**")
     lines.append(f"- Visible in Market Watch at probe start: **{report['symbol_counts']['visible']}**")
     lines.append(f"- Not visible in Market Watch: **{report['symbol_counts']['not_visible']}**")
+    lines.append(f"- Inventory response: `{report.get('symbol_inventory_status', 'n/a')}`")
     lines.append("")
     lines.append("### Classification counts")
     for k, v in report["classification_counts"].items():
@@ -321,7 +323,8 @@ def build_markdown(report: dict[str, Any]) -> str:
     for item in report["instrument_examples"]:
         lines.append(
             f"- `{item.get('name')}` — {item.get('classification')} — "
-            f"{item.get('description')!r} — path={item.get('path')!r}"
+            f"visible={item.get('visible')} — base={item.get('currency_base')} / "
+            f"profit={item.get('currency_profit')}"
         )
     lines.append("")
     lines.append("## 5. Tick checks")
@@ -525,6 +528,9 @@ def main() -> int:
                     "available": False,
                     "last_error": safe_error(mt5.last_error())
                 }
+                report["warnings"].append(
+                    "account_info returned no data; account state is unavailable."
+                )
 
             all_symbols = mt5.symbols_get()
             symbols_api_error = all_symbols is None
@@ -674,6 +680,10 @@ def main() -> int:
                 "api_error" if symbols_api_error else
                 "empty_successful_response" if not snapshots else "populated"
             )
+            if not symbols_api_error and not snapshots:
+                report["warnings"].append(
+                    "symbols_get returned an empty successful response."
+                )
             report["status"] = "COMPLETED_WITH_ERRORS" if report["errors"] else "COMPLETED"
             return_code = 1 if report["errors"] else 0
 
