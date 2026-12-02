@@ -774,10 +774,10 @@ SHA شاخه main هنگام این بازبینی همچنان `ab9429d058a3cf8
 
 ### 18.5 تأیید CI پس از تکمیل گزارش Markdown — 2026-12-02
 
-پس از تکمیل نمایش schema نسخه 3.1 در Markdown، ثبت وضعیت inventory خالی و تفکیک account_info بدون داده، اجرای نهایی workflow برای commit زیر نیز موفق شد:
+پس از تکمیل نمایش schema نسخه 3.1 در Markdown، ثبت وضعیت inventory خالی، تفکیک account_info بدون داده و پوشش scalarهای عددی غیر native، اجرای نهایی workflow برای commit زیر نیز موفق شد:
 
-- Commit:  `a92c892ca9a9ad18540801895840afd22a545614`
-- GitHub Actions run: `46891047310`
-- نتیجه: SUCCESS در هر دو مرحله Compile و Offline unit tests.
+- Commit:  `624667e6e39b97a8bcfdddd32800cb4a2724d1d6`
+- GitHub Actions run: `46891316108`
+- نتیجه: SUCCESS در هر دو مرحله Compile و Offline unit tests؛ 11 تست با نتیجه OK اجرا شدند.
 
 بنابراین شواهد CI به آخرین تغییرات سورس Probe متصل است. تغییرات مستندات پس از آن، فقط همین گزارش و توضیح PR را به‌روزرسانی می‌کنند و کد/تست‌ها را تغییر نمی‌دهند.
