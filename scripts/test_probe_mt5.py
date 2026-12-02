@@ -10,9 +10,9 @@ import random
 import sys
 import tempfile
 import types
+import unittest
 from fractions import Fraction
 from pathlib import Path
-import unittest
 from unittest.mock import patch
 
 
