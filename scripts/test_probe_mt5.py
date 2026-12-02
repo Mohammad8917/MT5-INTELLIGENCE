@@ -1,9 +1,13 @@
 """Offline unit tests for the MT5 probe; no terminal or network access required."""
 import importlib.util
+import hashlib
+import json
 import math
 import sys
+import tempfile
 import types
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 
@@ -77,6 +81,85 @@ class ProbeValidationTests(unittest.TestCase):
         )
         self.assertEqual(result["returned"], 0)
         self.assertEqual(result["rejected_rows"], 2)
+
+    def test_empty_history_is_distinct_from_api_error(self):
+        empty = probe.analyze_rates([], 60)
+        with patch.object(probe.mt5, "last_error", return_value=(-1, "hidden detail")):
+            failed = probe.analyze_rates(None, 60)
+        self.assertEqual(empty["response_status"], "empty_successful_response")
+        self.assertEqual(failed["response_status"], "api_error")
+        self.assertNotIn("hidden detail", repr(failed))
+
+    def test_json_safe_normalizes_nonfinite_values(self):
+        value = probe.json_safe({"nan": math.nan, "inf": math.inf, "ok": 1.5})
+        self.assertIsNone(value["nan"])
+        self.assertIsNone(value["inf"])
+        self.assertEqual(value["ok"], 1.5)
+        json.dumps(value, allow_nan=False)
+
+    def test_exception_serialization_never_includes_message(self):
+        result = probe.safe_exception(RuntimeError("secret path and account details"))
+        self.assertEqual(result, {"type": "RuntimeError"})
+        self.assertNotIn("secret", repr(result))
+
+    def test_artifact_manifest_commits_pair_and_hashes(self):
+        report = self._minimal_report()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            jp, mp, manifest_path = root / "probe.json", root / "probe.md", root / "probe.manifest.json"
+            manifest = probe.write_report_artifacts(report, jp, mp, manifest_path)
+            self.assertTrue(jp.exists())
+            self.assertTrue(mp.exists())
+            self.assertTrue(manifest_path.exists())
+            self.assertEqual(manifest["json_sha256"], hashlib.sha256(jp.read_bytes()).hexdigest())
+            self.assertEqual(manifest["markdown_sha256"], hashlib.sha256(mp.read_bytes()).hexdigest())
+            self.assertEqual(json.loads(manifest_path.read_text())["schema"], "mt5_probe_artifact_manifest/1")
+
+    def test_partial_pair_failure_never_publishes_manifest(self):
+        report = self._minimal_report()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            jp, mp, manifest_path = root / "probe.json", root / "probe.md", root / "probe.manifest.json"
+            real_replace = probe.os.replace
+            calls = 0
+
+            def fail_second_replace(src, dst):
+                nonlocal calls
+                calls += 1
+                if calls == 2:
+                    raise OSError("simulated publication failure")
+                return real_replace(src, dst)
+
+            with patch.object(probe.os, "replace", side_effect=fail_second_replace):
+                with self.assertRaises(OSError):
+                    probe.write_report_artifacts(report, jp, mp, manifest_path)
+            self.assertTrue(jp.exists())
+            self.assertFalse(manifest_path.exists())
+            self.assertFalse(Path(str(jp) + ".tmp").exists())
+            self.assertFalse(Path(str(mp) + ".tmp").exists())
+
+    @staticmethod
+    def _minimal_report():
+        return {
+            "probe_version": "3.1",
+            "generated_utc": "2026-01-01T00:00:00+00:00",
+            "status": "COMPLETED",
+            "errors": [],
+            "warnings": [],
+            "execution_safety": {
+                "read_only": True, "orders_submitted": False,
+                "trade_functions_called": False, "hidden_symbols_selected": False,
+                "market_watch_changed": False,
+            },
+            "environment": {},
+            "account_summary": {},
+            "symbol_counts": {"total": 0, "visible": 0, "not_visible": 0},
+            "classification_counts": {},
+            "gold_candidates": [],
+            "instrument_examples": [],
+            "tick_results": {},
+            "gold_history": {},
+        }
 
     def test_markdown_uses_schema_3_1_fields(self):
         report = {
