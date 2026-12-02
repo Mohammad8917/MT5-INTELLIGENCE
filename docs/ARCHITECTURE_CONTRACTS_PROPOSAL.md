@@ -1089,7 +1089,7 @@ Execution Statusهای بخش ۲ نباید با state machine داخلی Task �
 
 | حوزه | مرجع موجود | مرز مسئولیت |
 |---|---|---|
-| معنای سیگنال، signal_id و lifecycle | PROJECT_SPECIFICATION؛ SIG-003 | مالک معنا و انتقال‌های وضعیت |
+| معنای سیگنال، signal_id و lifecycle | PROJECT_SPECIFICATION؛ SIG-003 و SIG-004 برای زمان‌بندی/ورود دیرهنگام | مالک معنا و انتقال‌های وضعیت |
 | امتیاز کیفیت و تعارض چندتایم‌فریمی | SIG-001 و SIG-002 | مالک قواعد کیفیت و تعارض؛ نه تحویل پیام/چارت |
 | schema، version و event identity | DATA-001 | مالک قرارداد داده و سازگاری |
 | رسم و هویت اشیای چارت | CHART-001 و CHART-002؛ IPC-001 | مالک سیاست چارت و مرز ارتباط Python/MQL5 |
