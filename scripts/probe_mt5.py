@@ -489,7 +489,7 @@ def _write_fsynced_temp(directory: Path, final_name: str, payload: bytes) -> Pat
             stream.flush()
             os.fsync(stream.fileno())
         return temp_path
-    except Exception:  # noqa: BLE001 - remove partial temp files for every write failure
+    except Exception:
         temp_path.unlink(missing_ok=True)
         raise
 
@@ -623,7 +623,7 @@ def write_report_artifacts(
         if directory_fsync == "completed":
             _fsync_directory(directory)
         return manifest
-    except Exception:  # noqa: BLE001 - rollback partial artifact publication on every failure
+    except Exception:
         for path in temporary + reserved:
             try:
                 path.unlink(missing_ok=True)
