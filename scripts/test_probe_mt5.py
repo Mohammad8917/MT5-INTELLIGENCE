@@ -32,6 +32,14 @@ finally:
         sys.modules["MetaTrader5"] = _previous_mt5
 
 
+class Record:
+    def __init__(self, **values):
+        self._values = values
+
+    def _asdict(self):
+        return dict(self._values)
+
+
 def rate(**overrides):
     row = {
         "time": 1_700_000_000,
@@ -113,6 +121,75 @@ class ProbeValidationTests(unittest.TestCase):
             self.assertEqual(report["status"], "FAILED_INITIALIZE")
             self.assertEqual(report["errors"][0]["message"], {"code": -100})
             self.assertNotIn("private terminal detail", report_path.read_text(encoding="utf-8"))
+
+    def test_main_success_path_exercises_ticks_history_and_artifact_pair(self):
+        symbols = [
+            Record(name="EURUSD", currency_base="EUR", currency_profit="USD",
+                   path="Forex\\Majors", description="Euro US Dollar", visible=True,
+                   digits=5, point=0.00001, spread=1, trade_mode=4),
+            Record(name="GBPUSD", currency_base="GBP", currency_profit="USD",
+                   path="Forex\\Majors", description="Pound US Dollar", visible=True,
+                   digits=5, point=0.00001, spread=1, trade_mode=4),
+            Record(name="XAUUSD", currency_base="XAU", currency_profit="USD",
+                   path="Metals\\Gold", description="Gold spot", visible=True,
+                   digits=2, point=0.01, spread=2, trade_mode=4),
+        ]
+
+        def tick_for(name):
+            prices = {
+                "EURUSD": (True, 1.2),
+                "GBPUSD": ("1.1", "1.2"),
+                "XAUUSD": (2000.0, 2001.0),
+            }
+            bid, ask = prices[name]
+            return Record(time=1_700_000_000, time_msc=1_700_000_000_000,
+                          bid=bid, ask=ask, last=ask, volume=1,
+                          volume_real=1.0, flags=1)
+
+        terminal = Record(connected=True, trade_allowed=False,
+                          tradeapi_disabled=False, dlls_allowed=False,
+                          community_account=False, community_connection=False,
+                          build=5000, maxbars=100000, codepage=65001,
+                          ping_last=10, language="en", retransmission=0)
+        account = Record(login=12345678, currency="USD", trade_mode=0,
+                         trade_allowed=False, trade_expert=False,
+                         server="PRIVATE-BROKER-SERVER", company="PRIVATE-BROKER")
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.object(sys, "argv", ["probe_mt5.py", "--output-dir", tmp]), \\
+                 patch.multiple(
+                    probe.mt5,
+                    initialize=lambda **kwargs: True,
+                    terminal_info=lambda: terminal,
+                    version=lambda: (500, 1, "build"),
+                    account_info=lambda: account,
+                    symbols_get=lambda: symbols,
+                    symbol_info_tick=tick_for,
+                    copy_rates_from_pos=lambda *args: [],
+                    last_error=lambda: (0, "ok"),
+                    shutdown=lambda: True,
+                    create=True,
+                 ):
+                exit_code = probe.main()
+
+            self.assertEqual(exit_code, 0)
+            report_path = next(p for p in Path(tmp).glob("*.json")
+                                if not p.name.endswith(".manifest.json"))
+            manifest_path = next(Path(tmp).glob("*.manifest.json"))
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            self.assertEqual(report["status"], "COMPLETED_WITH_WARNINGS")
+            self.assertEqual(report["symbol_counts"]["total"], 3)
+            self.assertEqual(report["tick_results"]["EURUSD"]["status"],
+                             "TICK_RETURNED_BUT_INVALID")
+            self.assertFalse(report["tick_results"]["EURUSD"]["validation"]["positive_finite_bid"])
+            self.assertEqual(report["tick_results"]["GBPUSD"]["status"],
+                             "TICK_RETURNED_BUT_INVALID")
+            self.assertEqual(report["tick_results"]["XAUUSD"]["status"], "TICK_OK")
+            self.assertEqual(len(report["gold_history"]["XAUUSD"]["timeframes"]), 5)
+            self.assertNotIn("PRIVATE-BROKER-SERVER", report_path.read_text(encoding="utf-8"))
+            self.assertNotIn("PRIVATE-BROKER", report_path.read_text(encoding="utf-8"))
+            self.assertEqual(manifest["json_sha256"],
+                             hashlib.sha256(report_path.read_bytes()).hexdigest())
 
     def test_main_records_mt5_none_responses_and_shutdown_failure(self):
         with tempfile.TemporaryDirectory() as tmp:
