@@ -40,6 +40,11 @@ class Record:
         return dict(self._values)
 
 
+class BrokenRecord:
+    def _asdict(self):
+        raise RuntimeError("private serialization detail")
+
+
 def rate(**overrides):
     row = {
         "time": 1_700_000_000,
@@ -189,6 +194,40 @@ class ProbeValidationTests(unittest.TestCase):
             self.assertNotIn("PRIVATE-BROKER", report_path.read_text(encoding="utf-8"))
             self.assertEqual(manifest["json_sha256"],
                              hashlib.sha256(report_path.read_bytes()).hexdigest())
+
+    def test_main_surfaces_object_serialization_failures_without_raw_details(self):
+        symbol = Record(name="EURUSD", currency_base="EUR", currency_profit="USD",
+                        path="Forex\\Majors", description="Euro US Dollar",
+                        visible=True, digits=5, point=0.00001, spread=1, trade_mode=4)
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.object(sys, "argv", ["probe_mt5.py", "--output-dir", tmp]), patch.multiple(
+                probe.mt5,
+                initialize=lambda **kwargs: True,
+                terminal_info=lambda: BrokenRecord(),
+                version=lambda: (500, 1, "build"),
+                account_info=lambda: BrokenRecord(),
+                symbols_get=lambda: [BrokenRecord(), symbol],
+                symbol_info_tick=lambda name: BrokenRecord(),
+                last_error=lambda: (0, "ok"),
+                shutdown=lambda: True,
+                create=True,
+            ):
+                exit_code = probe.main()
+            self.assertEqual(exit_code, 1)
+            report_path = next(p for p in Path(tmp).glob("*.json")
+                               if not p.name.endswith(".manifest.json"))
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+            stages = {item["stage"] for item in report["errors"]}
+            self.assertTrue({
+                "terminal_info_serialization",
+                "account_info_serialization",
+                "symbol_info_serialization",
+            }.issubset(stages))
+            self.assertEqual(report["tick_results"]["EURUSD"]["status"],
+                             "TICK_SERIALIZATION_ERROR")
+            self.assertFalse(report["account_summary"]["available"])
+            serialized = report_path.read_text(encoding="utf-8")
+            self.assertNotIn("private serialization detail", serialized)
 
     def test_main_records_mt5_none_responses_and_shutdown_failure(self):
         with tempfile.TemporaryDirectory() as tmp:
