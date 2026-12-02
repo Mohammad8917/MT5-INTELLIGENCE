@@ -156,6 +156,16 @@ class ProbeValidationTests(unittest.TestCase):
         self.assertIn("invalid_volume", reasons)
         self.assertIn("invalid_flags", reasons)
 
+    def test_tick_validator_rejects_unknown_flag_bits(self):
+        tick = {
+            "time": 1_700_000_000, "time_msc": 1_700_000_000_123,
+            "bid": 1.0, "ask": 1.1, "last": 0.0,
+            "volume": 0, "volume_real": 0.0, "flags": 1,
+        }
+        _, validation, reasons = probe.validate_tick_data(tick)
+        self.assertFalse(validation["known_flags_only"])
+        self.assertIn("unknown_flags_bits", reasons)
+
     def test_tick_validator_rejects_zero_millisecond_timestamp(self):
         tick = {
             "time": 1_700_000_000, "time_msc": 0,
@@ -230,7 +240,7 @@ class ProbeValidationTests(unittest.TestCase):
             bid, ask = prices[name]
             return Record(time=1_700_000_000, time_msc=1_700_000_000_000,
                           bid=bid, ask=ask, last=ask, volume=1,
-                          volume_real=1.0, flags=1)
+                          volume_real=1.0, flags=2)
 
         terminal = Record(connected=True, trade_allowed=False,
                           tradeapi_disabled=False, dlls_allowed=False,

@@ -252,6 +252,9 @@ def validate_tick_data(tick: dict[str, Any]) -> tuple[dict[str, Any], dict[str, 
 
     if validation["flags_in_range_integer"]:
         normalized["unknown_flags_bits"] = normalized["flags"] & ~KNOWN_TICK_FLAGS_MASK
+        validation["known_flags_only"] = normalized["unknown_flags_bits"] == 0
+        if not validation["known_flags_only"]:
+            reasons.append("unknown_flags_bits")
     return normalized, validation, reasons
 
 
