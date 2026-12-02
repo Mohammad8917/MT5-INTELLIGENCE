@@ -257,7 +257,7 @@ class ProbeValidationTests(unittest.TestCase):
             self.assertEqual(report["symbol_counts"]["total"], 3)
             self.assertEqual(report["tick_results"]["EURUSD"]["status"],
                              "TICK_RETURNED_BUT_INVALID")
-            self.assertFalse(report["tick_results"]["EURUSD"]["validation"]["positive_finite_bid"])
+            self.assertFalse(report["tick_results"]["EURUSD"]["validation"]["bid_finite_real"])
             self.assertEqual(report["tick_results"]["GBPUSD"]["status"],
                              "TICK_RETURNED_BUT_INVALID")
             self.assertEqual(report["tick_results"]["XAUUSD"]["status"], "TICK_OK")

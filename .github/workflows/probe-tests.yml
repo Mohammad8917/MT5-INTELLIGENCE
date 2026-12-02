@@ -46,8 +46,9 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           fetch-depth: 0
+          fetch-tags: true
       - name: Fetch all pull-request head refs
-        run: git fetch --force origin '+refs/pull/*/head:refs/remotes/pull/*'
+        run: git fetch --force origin '+refs/pull/*/head:refs/remotes/pr-heads/*'
       - name: Record scanned history scope
         run: |
           echo "Reachable commits: $(git rev-list --all --count)"
