@@ -43,6 +43,8 @@
 | [Installation and Recovery](architecture/11_INSTALLATION_AND_RECOVERY_CONTRACT_PROPOSAL.md) | OPS-003 | نصب، پیکربندی امن و runbook بازیابی |
 | [Calendar Integration](architecture/12_CALENDAR_INTEGRATION_CONTRACT_PROPOSAL.md) | CAL-001 | provider، event time، freshness و unavailable boundary |
 | [Evidence Identity and Provenance](architecture/13_EVIDENCE_CONTRACT_PROPOSAL.md) | BASE-008 و مصرف‌کنندگان | هویت، family، graph و provenance شواهد |
+| [Security Contract](architecture/14_SECURITY_CONTRACT_PROPOSAL.md) | SEC-001 | طبقه‌بندی، secret، redaction، access و threat boundary |
+| [Analysis Engine Interface](architecture/15_ANALYSIS_ENGINE_INTERFACE_CONTRACT_PROPOSAL.md) | BASE-001..008 و ADV-001..004 | رابط مشترک موتورهای تخصصی بدون تکرار الگوریتم‌ها |
 
 بندهای دامنه‌ای شناسه‌های یکتا مانند SIG-C01 و BT-C01 دارند؛ این شناسه‌ها شناسه رسمی Decision Register نیستند و وضعیت تصمیم را تغییر نمی‌دهند.
 
