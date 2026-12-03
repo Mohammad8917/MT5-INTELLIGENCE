@@ -43,6 +43,8 @@
 | OPS-002 | اجرای دائمی، service/task، restart، health check، log rotation، shutdown و monitoring؛ Phase 7–8 | پیش‌نیاز یگانه چرخه اتصال Phase 1–5؛ موعد فعلی آن دیرتر از نیاز اتصال اولیه است |
 | ENV-001 | شواهد محیط تست مشخص و یک Probe دستی موفق | تضمین رفتار عمومی reconnect، تک‌نمونه‌ای، thread-safety یا همه نسخه‌ها/محیط‌ها |
 
+**مرز heartbeat و سلامت بین فازها:** PROJECT_SPECIFICATION بخش‌های ۱ و ۹ و ROADMAP Phase 1، heartbeat/reconnect پایه و گزارش سلامت را لازم می‌دانند؛ OPS-002 در Register برای Phase 7–8 زمان‌بندی شده است. بنابراین heartbeat/liveness اتصال MT5 (حقیقت متعلق به Session Owner) نباید با heartbeat فرایند/سرویس (قابل انتشار از `monitoring/heartbeat.py`) یکی شود و هیچ‌یک نباید به‌دلیل موعد OPS-002 از Phase 1 حذف یا عقب انداخته شود. قرارداد Observability باید این دو سیگنال، مالک تولید، مصرف‌کننده، freshness/timeout و معیار آزمون هر فاز را جداگانه ردیابی کند؛ جزئیات باز همچنان نیازمند تعیین رسمی‌اند.
+
 ### A.1.3. تعارض زمانی و اثر آن
 
 PROJECT_SPECIFICATION مالک الزام رفتاری چرخه اتصال اولیه است و ROADMAP موعد/فاز اجرای آن را Phase 1 تعیین کرده است. OPS-002 در Register برای Phase 7–8 زمان‌بندی شده و نباید به‌عنوان پیش‌نیاز یگانه Phase 1 تعبیر شود. IPC-001 نیز فقط ارتباط مستقل Python/MQL5 در Phase 6 را پوشش می‌دهد. ENV-001 شواهد اتصال موفق در یک محیط مشخص است، نه اثبات reconnect، concurrency یا رفتار همه نسخه‌ها.
