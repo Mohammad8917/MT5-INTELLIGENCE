@@ -68,7 +68,7 @@
 این جدول فقط ردیابی محل پوشش است، نه تعریف دوم قرارداد. شناسه‌های سراسری و حوزه‌ای به بخش‌های فایل مالک اشاره می‌کنند.
 
 **ابعاد مشترک و مرجع یگانه:**
-- Status domain: قرارداد Core، بخش‌های ۲.۱ تا ۲.۳؛ وضعیت اختصاصی هر دامنه فقط در قرارداد همان دامنه.
+- Status domain: قرارداد Core، بخش‌های ۲.۱ تا ۲.۳؛ فقط برای statusهایی که آن قرارداد واقعاً مصرف یا تولید می‌کند. قرارداد نباید صرفاً برای پرکردن چک‌لیست status جدید بسازد؛ در غیر این صورت N/A مستدل است.
 - Errors: قرارداد Core، بخش ۳؛ طبقه‌بندی/انتشار و fail-closed فقط در Security Contract، بخش‌های SEC-C02 تا SEC-C07.
 - Security: Security Contract، بخش‌های SEC-C02 تا SEC-C07؛ سایر قراردادها مصرف‌کننده‌اند و policy موازی نمی‌سازند.
 - Versioning: قرارداد Core، بخش ۴ و DATA-001؛ نسخه اختصاصی الگوریتم/دامنه فقط در مرجع تصمیم مربوط.
@@ -86,8 +86,8 @@
 | Telegram 08 | TG-C01–C02 | TG-C03 | TG-C03–C04 | TG-C04–C05 | TG-C01، C03 | EVID-C03–C04 (فقط ارجاع رویداد canonical) | TG-C06 | TG-C06 |
 | Persistence 09 | OPS1-C01–C02 | OPS1-C03 | OPS1-C03 | OPS1-C03–C04 | OPS1-C01، C03 | EVID-C03–C04 (فقط نگهداری provenance) | OPS1-C05 | OPS1-C05 |
 | Observability 10 | OPS2-C01–C02 | OPS2-C02 | OPS2-C02–C03 | OPS2-C03 | OPS2-C01، C03 | N/A — telemetry عملیاتی مالک هویت شواهد تحلیلی نیست | OPS2-C04 | OPS2-C04 |
-| Installation 11 | OPS3-C01–C02 | N/A — runbook رابط داده‌ای runtime نیست | N/A — خروجی آن دستورالعمل اجرایی است، نه payload دامنه | OPS3-C04 | OPS3-C01–C03 | N/A — runbook منشأ شواهد تحلیلی تولید نمی‌کند | OPS3-C05 | OPS3-C01، C05 |
-| Calendar 12 | CAL-C01–C02 | CAL-C02–C03 | CAL-C02–C03 | CAL-C03–C04 | CAL-C01، C04 | CAL-C02–C03 | CAL-C05 | CAL-C04–C05 |
+| Installation 11 | OPS3-C01–C02 | N/A — runbook رابط داده‌ای runtime نیست | N/A — خروجی آن دستورالعمل اجرایی است، نه payload دامنه | OPS3-C04 | OPS3-C01–C03 | N/A — runbook منشأ شواهد تحلیلی تولید نمی‌کند | OPS3-C05 | N/A — این پیش‌نویس ساختار راهنمای نهایی را تعیین نمی‌کند؛ محدودیت آن در OPS3-C01 آمده است |
+| Calendar 12 | CAL-C01–C02 | CAL-C02–C03 | CAL-C02–C03 | CAL-C03–C04 | CAL-C01، C04 | CAL-C02–C03 | CAL-C05 | CAL-C04 |
 | Evidence 13 | EVID-C01–C02 | EVID-C03–C05 | EVID-C03–C05 | EVID-C03–C04 | EVID-C01، C05–C06 | EVID-C03–C04 | EVID-C06 | EVID-C06 |
 | Security 14 | SEC-C01–C02 | SEC-C03–C04 | SEC-C03، C07 | SEC-C02–C03، C06–C07 | SEC-C01، C05 | SEC-C07 | SEC-C07 | SEC-C08 |
 | Analysis Engine 15 | AN-C01–C02 | AN-C03 | AN-C04 | AN-C02–C04 | AN-C01، C06 | AN-C04، EVID-C03–C04 | AN-C07 | AN-C08 |
