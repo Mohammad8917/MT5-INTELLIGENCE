@@ -52,14 +52,16 @@ schema و فیلدهای نهایی تابع DATA-001 هستند؛ فهرست ف
 - نسخه قرارداد، الگوریتم، پارامتر و منبع شواهد باید قابل ردیابی باشند؛ schema نهایی تابع DATA-001.
 - سیگنال با داده ناکافی/نامعتبر یا provenance ناقص نباید با حدس تکمیل شود.
 
-## SIG-C07 — شکاف‌های باز
-1. مرز ایجاد signal_id نسبت به WATCH/PREPARING/CANDIDATE.
-2. تعریف رسمی LATE_ENTRY و نگاشت آن به outcome/event/lifecycle.
-3. ماتریس کامل transitionهای SIG-003 و قواعد terminal state.
-4. مالک واحد R:R، rounding و price validation در کنار BT-002.
-5. مرز route selection بین ADAPT-001 و SIG-004.
-6. evidence identity/family و as-of cutoff طبق DATA-001 و BASE-008.
-7. رفتار دیررسیدن داده و بازسازی تصمیم تاریخی.
+## SIG-C07 — ارجاع به شکاف‌های باز
+
+جزئیات شکاف‌ها در یک محل نگهداری می‌شوند تا قرارداد و دفتر ممیزی فهرست موازی نسازند:
+
+- S3S4-G01 تا S3S4-G08 و S3S4-G10: [ماتریس ردیابی، بخش ۳](../ARCHITECTURE_TRACEABILITY_MATRIX.md).
+- S3S4-G09 با DEL-G09 ادغام شده است؛ فقط DEL-G09 مرجع پیگیری زمان و cutoff است.
+- شکاف‌های انتقال اعلان/چارت و پایداری تحویل: DEL-G03 تا DEL-G08 در همان ماتریس.
+- یافته ممیزی و شواهد منشأ: [دفتر ممیزی، A.4](../ARCHITECTURE_REVIEW_REGISTER.md).
+
+**مرز Expiry:** انقضای فرصت/setup پیش از ایجاد lifecycle در حوزه پایش SIG-004 است؛ انقضای lifecycle سیگنال موجود فقط توسط SIG-003 اعمال می‌شود. اگر signal_id/lifecycle وجود ندارد، SIG-004 نباید شناسه جعلی بسازد. جزئیات باز در S3S4-G06 ثبت شده‌اند.
 
 ## SIG-C08 — معیار پذیرش پیشنهادی
 - هر فیلد، status، event و transition دقیقاً یک مالک داشته باشد.
