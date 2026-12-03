@@ -80,7 +80,7 @@ Application Instance Guard و MT5 Session دو مفهوم جدا هستند: Gua
 | SES-T05 | context مشاهده‌شده با context مورد انتظار ناسازگار | استفاده از داده متوقف و نیاز به بررسی گزارش شود |
 | SES-T06 | خطای یک SymbolTimeframeTask با Session سالم | سایر taskها بی‌دلیل متوقف نشوند |
 | SES-T07 | قطع Session هنگام چند درخواست فعال | همه مصرف‌کنندگان وابسته از رخداد آگاه شوند؛ پاسخ خالی موفق جعل نشود |
-| SES-T08 | shutdown تکراری یا هم‌زمان با درخواست فعال | رفتار مطابق سیاست shutdown مصوب؛ تا آن زمان معیار جزئی باز بماند |
+| SES-T08 | shutdown تکراری/هم‌زمان با درخواست فعال و تلاش برای submit درخواست جدید پس از شروع shutdown | آزمون باید idempotency shutdown، عدم پذیرش درخواست جدید پس از نقطه توقف مصوب، تعیین تکلیف فراخوانی‌های in-flight (drain یا cancel طبق سیاست مصوب)، عدم invalidate/آزادسازی handle درحالی‌که فراخوانی فعال هنوز از آن استفاده می‌کند و نتیجه shutdown در صورت خطای یک مرحله را پوشش دهد. انتخاب ترتیب و drain/cancel تا تصویب باز است؛ بدون policy مصوب آزمون PASS نمی‌شود. |
 | SES-T09 | تلاش برای initialize/shutdown مستقل از مالک | هیچ مسیر مستقلی در Adapter/Engine پذیرفته نشود |
 | SES-T10 | بررسی سطح API در مسیر Session | هیچ مسیر سفارش معاملاتی در دسترس نباشد |
 | SES-T11 | شکست fake reconnect و restart | retry نامحدود یا تغییر خاموش context رخ ندهد |
@@ -133,7 +133,8 @@ Orchestrator مسئول انتشار رخداد سراسری Session به Taskه
 3. درخواست، Task run و پاسخ باید امکان تطبیق با دوره Session مربوط را داشته باشند. پاسخ دیررس متعلق به دوره‌ای که invalidate شده است نباید وضعیت یا داده Taskهای دوره جدید را به‌روزرسانی کند.
 4. برقراری مجدد اتصال به همان ترمینال/بروکر، به‌تنهایی معتبر بودن پاسخ‌های معوق دوره قبلی را ثابت نمی‌کند.
 5. اگر امکان اثبات تعلق پاسخ به دوره معتبر وجود ندارد، پاسخ باید از مسیر مصرف عادی کنار گذاشته یا برای بررسی قرنطینه شود؛ نباید به‌عنوان داده تازه و معتبر منتشر شود.
-6. نام، نوع و محل فیلدهای لازم، قواعد یکتایی و چرخه عمر شناسه‌ها در DATA-001 تعیین می‌شوند. این پیشنهاد به معنی افزودن schema نهایی یا تغییر BrokerContext نیست.
+6. تطبیق بالا هنوز در DATA-001 به schema قابل اجرا متصل نشده است: فهرست مفهومی HistoryRequest در بخش ۲۰.۱ و HistoryBatch/HistoryResponse در بخش ۲۱.۱ شامل `session_incarnation_id` نیست؛ درحالی‌که این قرارداد از درخواست، Task run و پاسخ انتظار تطبیق با دوره Session را دارد. وجود، محل و انتقال این ارجاع در request/response، قواعد یکتایی و چرخه عمر آن، و رفتار در صورت فقدان فیلد باید در بازنگری مجاز DATA-001 تعیین شود. تا آن زمان، تطبیق دوره Session یک الزام مفهومی باز است و پیاده‌سازی نباید با حدس فیلد محلی یا استفاده مجدد از `correlation_id` آن را دور بزند. این بند schema نهایی یا تغییر BrokerContext را تصویب نمی‌کند.
+7. semantics خود `session_incarnation_id` نیز تعیین نشده است: نقطه ایجاد (موفقیت initialize یا پس از احراز context)، شرط invalidate، رفتار در reconnect به همان terminal/broker و یکتایی در برابر restart فرایند باید در DATA-001/قرارداد Session تعیین شوند. تا تصویب، monotonic بودن، UUID بودن، persistence یا شمارنده بودن آن فرض نشود.
 
 ### 25.5. استقلال Task در برابر هم‌زمانی API
 
@@ -165,12 +166,12 @@ Execution Statusهای بخش ۲ نباید با state machine داخلی Task �
 |---|---|---|
 | ORCH-T01 | خطای یک Task درحالی‌که Session و Taskهای دیگر سالم‌اند | فقط Task مربوط وضعیت خطا بگیرد؛ Taskهای مستقل ادامه‌پذیر بمانند |
 | ORCH-T02 | بی‌اعتبارشدن Session با چند Task فعال | رخداد به تمام Taskهای وابسته برسد؛ هیچ‌کدام با handle قدیمی ادامه ندهند |
-| ORCH-T03 | پاسخ دیررس از Session قبلی پس از reconnect | پاسخ به Task/Session جدید نسبت داده نشود و وارد مصرف عادی نشود |
+| ORCH-T03 | پاسخ دیررس از Session قبلی؛ incarnation مفقود/متفاوت؛ reconnect به همان terminal/broker | پاسخ فقط در صورت تطبیق با incarnation معتبر همان درخواست قابل مصرف باشد؛ پاسخ فاقد ارجاع قابل اثبات یا متعلق به دوره قبلی رد/قرنطینه شود؛ یکسان‌بودن terminal/broker مجوز پذیرش پاسخ قدیمی نیست. آزمون باید به فیلد canonical مصوب DATA-001 متصل باشد؛ تا تصویب schema، غیرقابل PASS نهایی است. |
 | ORCH-T04 | پاسخ Task با symbol/timeframe/context ناسازگار | mismatch آشکار و پاسخ رد/قرنطینه شود؛ جایگزینی خاموش رخ ندهد |
-| ORCH-T05 | تکمیل پاسخ‌ها با ترتیبی متفاوت از ترتیب ارسال | تطبیق فقط بر اساس شناسه‌های معتبر انجام شود؛ ترتیب تکمیل، هویت Task را عوض نکند |
+| ORCH-T05 | تکمیل پاسخ‌ها با ترتیب متفاوت از ارسال، شامل دو task_run از یک Task و پاسخ‌های متعلق به incarnationهای متفاوت | تطبیق بر اساس شناسه‌های canonical و incarnation مصوب انجام شود؛ ترتیب تکمیل یا برابری symbol/timeframe هویت درخواست را عوض نکند؛ پاسخ run/session دیگر به run جاری متصل نشود. تا تعیین دامنه یکتایی IDها در DATA-001، PASS نهایی ممکن نیست. |
 | ORCH-T06 | اجرای مجدد Task با همان ورودی منطقی | دو run با هم اشتباه نشوند؛ سیاست dedup/idempotency تا زمان تصویب ادعا نشود |
 | ORCH-T07 | تعداد زیاد درخواست هم‌زمان در fake adapter | هیچ حد concurrency یا thread-safety واقعی از این آزمون ساختگی نتیجه‌گیری نشود؛ scheduling policy جداگانه قابل آزمون باشد |
-| ORCH-T08 | لغو/shutdown درحالی‌که درخواست درحال اجراست | رفتار فقط طبق سیاست لغو و shutdown مصوب ارزیابی شود؛ تا آن زمان جزئیات باز بماند |
+| ORCH-T08 | shutdown هنگام درخواست فعال، درخواست جدید هم‌زمان، cancel و drain | پس از نقطه توقف مصوب، درخواست جدید پذیرفته نشود؛ فراخوانی فعال فقط طبق سیاست مصوب drain/cancel تعیین تکلیف شود؛ پاسخ دیررس پس از invalidate شدن Session وارد مصرف عادی نشود؛ shutdown تکراری نتیجه متناقض نسازد. ترتیب و تضمین cancel هنوز باز است و بدون policy مصوب PASS صادر نمی‌شود. |
 | ORCH-T09 | یک timeframe بدون داده و بقیه دارای داده | وضعیت هر Task جدا بماند؛ تحلیل چندتایم‌فریمی ناقص، کامل وانمود نشود |
 
 ### 25.8. مالکیت، وابستگی و موارد باز
@@ -180,7 +181,7 @@ Execution Statusهای بخش ۲ نباید با state machine داخلی Task �
 | هویت و فهرست تایم‌فریم‌ها | بخش ۱۱ و TF-001 | mt5/market_data/timeframes.py؛ مجموعه و نقش نهایی هنوز باز |
 | Task و orchestration | قرارداد حاضر و TF-001 | مسیر application/orchestration در درخت فعلی وجود ندارد؛ scheduler، queue و اجرای تکراری باز است |
 | Session و دوره اتصال | بخش ۲۴ و Session Owner | mt5/connection/client.py و reconnect.py؛ state machine، generation mechanism، reconnect/backoff و concurrency باز است |
-| درخواست/پاسخ و شناسه‌ها | بخش‌های ۲۰ و ۲۱ و DATA-001 | core/contracts.py؛ فیلدها و قواعد نهایی task_run/session incarnation باز است |
+| درخواست/پاسخ و شناسه‌ها | بخش‌های ۲۰ و ۲۱ و DATA-001 | core/contracts.py؛ `session_incarnation_id` در فهرست فیلدهای مفهومی HistoryRequest/HistoryBatch فعلی دیده نمی‌شود، درحالی‌که §25.4 تطبیق آن را لازم می‌داند؛ محل انتقال، semantics و یکتایی task_run/session incarnation باید در DATA-001 روشن شود |
 | کیفیت و کفایت داده | بخش ۱۷ و HIST-002 | مسیر کیفیت سری در درخت فعلی صریح نیست؛ threshold و policy نهایی gap/freshness/sufficiency باز است |
 | شواهد و provenance | BASE-008 و بخش ۲۵.۹ | analysis/evidence/registry.py، graph.py و provenance.py؛ مالکیت دقیق ID/family/parent و lifecycle باز است |
 | shutdown و لغو | بخش ۲۴ و سیاست اجرایی Phase 1 | ترتیب drain/cancel و تضمین لغو فراخوانی فعال باز است |
