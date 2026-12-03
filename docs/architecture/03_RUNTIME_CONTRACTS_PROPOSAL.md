@@ -15,19 +15,20 @@
 
 **سازگاری فازی:** مطابق PROJECT_SPECIFICATION و IPC-001، در Phase 1 تا Phase 5 اتصال و دریافت داده فقط از بسته رسمی Python با نام `MetaTrader5` انجام می‌شود. ارتباط مستقل Python/MQL5 در این فازها ایجاد نمی‌شود؛ ارتباط Phase 6 تابع IPC-001 و PoC مصوب است. این قرارداد مجوز ساخت Bridge یا EA نیست.
 
-### 24.2. تفکیک مالکیت
+### 24.2. تفکیک مالکیت و انطباق با درخت هدف
 
-| مفهوم/عملیات | مالک قراردادی پیشنهادی | مرز مسئولیت |
-|---|---|---|
-| Application Instance Guard | لایه راه‌اندازی برنامه | اعمال قید حداکثر یک نمونه فعال برنامه؛ قید انتخاب‌شده است، اما مالکیت رسمی تصمیم، موعد تثبیت، scope، روش lock و رفتار درخواست اجرای دوم هنوز تعیین نشده‌اند. |
-| MT5 Session lifecycle | یک Session Owner مرکزی در لایه اتصال | تنها جزء مجاز برای فراخوانی initialize/shutdown و نگهداری handle معتبر Session؛ نام ماژول صرفاً پیشنهادی است. |
-| BrokerContext | قرارداد بخش ۵ و سازنده context در لایه اتصال | snapshot هویت محیط متصل؛ مالک چرخه عمر اتصال نیست. |
-| Symbol discovery/metadata | اجزای بخش ۶ و لایه نماد | کشف و اعتبارسنجی نماد درون Session معتبر؛ حق initialize/shutdown مستقل ندارد. |
-| History Adapter | بخش‌های ۲۰ تا ۲۲ | ترجمه درخواست/پاسخ از طریق Session ارائه‌شده؛ حق ایجاد Session، تغییر ترمینال هدف یا shutdown ندارد. |
-| SymbolTimeframeTask / Orchestrator | مصرف‌کننده Session | زمان‌بندی و جداسازی خطاهای task؛ مالک اتصال سراسری نیست. |
-| MQL5 Chart Adapter / IPC | تصمیم IPC-001 و فاز مربوط | خارج از مسیر اتصال Phase 1–5؛ مالکیت کانال مستقل فقط پس از تصمیم IPC-001 تعیین می‌شود. |
+| مفهوم/عملیات | مسیر/مرجع در درخت هدف | مالکیت یگانه پیشنهادی | مرز مسئولیت |
+|---|---|---|---|
+| Application Instance Guard | مسیر مستقلی در درخت هدف فعلی ندارد | لایه راه‌اندازی برنامه؛ مالک رسمی تصمیم هنوز تعیین نشده | اعمال قید حداکثر یک نمونه فعال؛ scope، lock، stale-lock و رفتار اجرای دوم باز است. فایل جدید بدون بازنگری درخت ایجاد نشود. |
+| MT5 Session lifecycle | mt5/connection/client.py | تنها Session Owner در لایه اتصال | تنها مالک initialize/shutdown و handle معتبر Session؛ دیگر اجزا فقط Session تحویل‌گرفته‌شده را مصرف کنند. |
+| reconnect policy | mt5/connection/reconnect.py | سیاست reconnect پس از تصویب جزئیات Phase 1 | cadence، retry، backoff و recovery حدس زده نشوند. |
+| BrokerContext | مدل canonical در core/contracts.py؛ مشاهده توسط mt5/connection/client.py | یک مدل مشترک و یک سازنده context | snapshot هویت محیط متصل؛ مالک چرخه عمر اتصال نیست و مدل موازی ندارد. |
+| Symbol discovery/metadata | mt5/symbol_metadata/models.py و discovery.py | اجزای بخش ۶ | کشف و اعتبارسنجی نماد در Session معتبر؛ حق initialize/shutdown مستقل ندارد. |
+| History/Market Data Adapter | مسیر مستقل درخت فعلی ندارد؛ نامزد بررسی در بخش ۷ هسته | مالک تبدیل پاسخ API پس از تصویب محل | ترجمه درخواست/پاسخ از Session ارائه‌شده؛ حق ایجاد Session، تغییر ترمینال هدف یا shutdown ندارد. |
+| SymbolTimeframeTask / Orchestrator | مسیر صریحی در درخت فعلی ندارد | مالکیت منطقی طبق بخش ۲۵؛ محل فنی باز | زمان‌بندی و جداسازی خطاهای Task؛ مالک اتصال سراسری نیست. لایه orchestration باید با بازنگری درخت هدف تعیین شود. |
+| MQL5 Chart Adapter / IPC | mql5/Experts و mql5/Include؛ تابع IPC-001 | فقط در Phase 6 | خارج از مسیر اتصال Phase 1–5؛ مالکیت کانال مستقل فقط پس از تصمیم IPC-001 تعیین می‌شود. |
 
-Application Instance Guard و MT5 Session دو مفهوم جدا هستند: اولی اجرای تکراری برنامه را کنترل می‌کند؛ دومی اتصال برنامه به ترمینال را مدیریت می‌کند. انتخاب کاربر برای یک نمونه فعال برنامه به‌عنوان قید طراحی ثبت می‌شود، اما سازوکار فنی آن هنوز تعیین نشده و نباید با تضمین تک‌اتصالی سیستم‌عامل یا قفل بین‌فرایندی اشتباه گرفته شود.
+Application Instance Guard و MT5 Session دو مفهوم جدا هستند: اولی اجرای تکراری برنامه را کنترل می‌کند؛ دومی اتصال برنامه به ترمینال را مدیریت می‌کند. انتخاب کاربر برای یک نمونه فعال برنامه به‌عنوان قید طراحی ثبت می‌شود، اما سازوکار فنی آن هنوز تعیین نشده و نباید با تضمین تک‌اتصالی سیستم‌عامل یا قفل بین‌فرایندی اشتباه گرفته شود. درخت هدف فعلی برای Guard و Orchestrator مسیر صریح ندارد؛ این کمبود در GAP-02 و GAP-14 ماتریس ردیابی ثبت شده است.
 
 ### 24.3. قواعد مالکیت و استفاده
 
@@ -174,15 +175,16 @@ Execution Statusهای بخش ۲ نباید با state machine داخلی Task �
 
 ### 25.8. مالکیت، وابستگی و موارد باز
 
-| موضوع | مرجع/مالک قراردادی | آنچه این بخش تعیین نمی‌کند |
+| موضوع | مرجع/مالک قراردادی | نگاشت به درخت هدف و آنچه تعیین نشده است |
 |---|---|---|
-| هویت و فهرست تایم‌فریم‌ها | بخش ۱۱ و TF-001 | Approved بودن مجموعه پیش‌فرض یا استقلال آماری تایم‌فریم‌ها |
-| Task و orchestration | Orchestrator / قرارداد حاضر | schema نهایی، scheduler، queue و سیاست اجرای تکراری |
-| Session و دوره اتصال | بخش ۲۴ و Session Owner | state machine، generation mechanism، reconnect/backoff و concurrency |
-| درخواست/پاسخ و شناسه‌ها | بخش‌های ۲۰ و ۲۱ و DATA-001 | فیلدها و قواعد نهایی task_run/session incarnation |
-| کیفیت و کفایت داده | بخش ۱۷ و HIST-002 | threshold و policy نهایی gap/freshness/sufficiency |
-| shutdown و لغو | بخش ۲۴ و سیاست اجرایی Phase 1 | ترتیب drain/cancel و تضمین لغو فراخوانی فعال |
-| خطا و وضعیت | بخش ۲ و DATA-001 | taxonomy و mapping نهایی خطاها |
+| هویت و فهرست تایم‌فریم‌ها | بخش ۱۱ و TF-001 | mt5/market_data/timeframes.py؛ مجموعه و نقش نهایی هنوز باز |
+| Task و orchestration | قرارداد حاضر و TF-001 | مسیر application/orchestration در درخت فعلی وجود ندارد؛ scheduler، queue و اجرای تکراری باز است |
+| Session و دوره اتصال | بخش ۲۴ و Session Owner | mt5/connection/client.py و reconnect.py؛ state machine، generation mechanism، reconnect/backoff و concurrency باز است |
+| درخواست/پاسخ و شناسه‌ها | بخش‌های ۲۰ و ۲۱ و DATA-001 | core/contracts.py؛ فیلدها و قواعد نهایی task_run/session incarnation باز است |
+| کیفیت و کفایت داده | بخش ۱۷ و HIST-002 | مسیر کیفیت سری در درخت فعلی صریح نیست؛ threshold و policy نهایی gap/freshness/sufficiency باز است |
+| شواهد و provenance | BASE-008 و بخش ۲۵.۹ | analysis/evidence/registry.py، graph.py و provenance.py؛ مالکیت دقیق ID/family/parent و lifecycle باز است |
+| shutdown و لغو | بخش ۲۴ و سیاست اجرایی Phase 1 | ترتیب drain/cancel و تضمین لغو فراخوانی فعال باز است |
+| خطا و وضعیت | بخش ۲ و DATA-001 | core/errors.py و core/status.py؛ taxonomy و mapping نهایی خطاها باز است |
 
 وابستگی‌های اصلی: TF-001، DATA-001، HIST-001، HIST-002، SEC-001 و قرارداد Session بخش ۲۴. OPS-001/OPS-002 جایگزین مالکیت اجرای Task و Session در Phase 1 نیستند؛ IPC-001 نیز فقط ارتباط مستقل Python/MQL5 در Phase 6 را پوشش می‌دهد.
 
