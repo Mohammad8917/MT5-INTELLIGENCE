@@ -553,6 +553,85 @@ SIG-003 و SIG-004 همچنان OPEN هستند. همه آستانه‌ها، ف
 - TST-A01 و SEC-001 و DATA-001 و Gate 0A باز می‌مانند.
 - مرحله بعدی باید مسیرهای ۱۸ تا ۲۱ (اتصال MT5، کشف نماد، تبدیل زمان و اعتبارسنجی Candle) را با همین روش بررسی کند؛ بدون تکرار قواعد این سه مسیر.
 
+### A.5.11. تفکیک assertionهای چهار مسیر MT5 و Market Data (مرحله دوم)
+
+**دامنه:** مسیرهای ۱۸ تا ۲۱ جدول A.5.9:
+- tests/mt5/test_connection.py
+- tests/mt5/test_symbol_discovery.py
+- tests/mt5/test_timeutil.py
+- tests/mt5/test_candles_validator.py
+
+این بخش assertionهای پیشنهادی و مرزهای آزمون را ثبت می‌کند. قراردادهای معماری در این PR پیش‌نویس‌اند؛ هیچ سیاست اتصال، نگاشت نماد، threshold کیفیت، schema یا Gate در این بخش Approved نمی‌شود.
+
+#### A.5.11.1. tests/mt5/test_connection.py
+
+**مالک مرجع:** Session Owner نامزد در mt5/connection/client.py؛ reconnect policy نامزد در mt5/connection/reconnect.py. مرجع رفتاری PROJECT_SPECIFICATION و Runtime بخش ۲۴ است. این آزمون مالک Application Instance Guard، persistence یا OPS-002 نیست.
+
+| واحد assertion پیشنهادی | شرط قابل آزمون | شواهد لازم | مرز/محدودیت |
+|---|---|---|---|
+| CONN-01 — مالکیت یگانه initialize/shutdown | فقط Session Owner مجاز به initialize/shutdown بسته Python MetaTrader5 باشد؛ Adapter/Engine/Task/Discovery اتصال مستقل نسازند. | تست interface/call spy و بررسی مسیرهای فراخوانی | Runtime §24.2 و §24.3 مرز مالکیت را مشخص می‌کنند؛ رفتار state machine هنوز نهایی نیست. |
+| CONN-02 — initialize ناموفق | در شکست initialize هیچ Session معتبر به مصرف‌کننده تحویل نشود و خطای ساخت‌یافته حفظ شود. | fake adapter با خطاهای initialize و بررسی عدم تحویل handle | taxonomy و mapping خطا تابع Core/DATA-001 است؛ این تست کد خطای جدید تعریف نمی‌کند. |
+| CONN-03 — اعتبار Session و handle | عملیات وابسته به MT5 بدون Session معتبر یا با handle منقضی/متعلق به context دیگر پذیرفته نشود. | آزمون handle معتبر/منقضی و context mismatch | semantics دقیق Session incarnation و فیلدهای canonical هنوز به DATA-001 وابسته است. |
+| CONN-04 — قطع Session و انتشار رخداد | از دست‌رفتن Session به مصرف‌کنندگان وابسته اعلام شود و استفاده از handle نامعتبر متوقف گردد. | سناریوی قطع کنترل‌شده و ثبت تمام مصرف‌کنندگان | سناریوی قطع وسط تحلیل در tests/scenarios/test_mt5_disconnect_mid_analysis.py جداگانه end-to-end است؛ این تست واحد نباید جای آن را بگیرد. |
+| CONN-05 — shutdown و درخواست فعال | shutdown فقط از Session Owner انجام شود؛ رفتار درخواست‌های فعال، drain/cancel و idempotency طبق سیاست مصوب آزموده شود. | آزمون shutdown تکراری، هم‌زمانی و درخواست فعال | خود Runtime این موارد را باز می‌داند؛ تا تعیین policy فقط مالکیت و عدم shutdown مستقل قابل assert است، نه ترتیب یا تضمین لغو. |
+| CONN-06 — reconnect بدون حدس | reconnect فقط از مالک Session و با policy مصوب انجام شود؛ تغییر خاموش terminal/account/context و retry نامحدود رخ ندهد. | fake reconnect، context mismatch و ثبت تعداد/علت تلاش‌ها | عدد، cadence، backoff و سقف تلاش هنوز باز است؛ آزمون نباید مقدار دلخواه را تثبیت کند. |
+| CONN-07 — جداسازی خطای Task از Session | خطای یک نماد/تایم‌فریم به‌تنهایی Session سالم یا Taskهای مستقل را بی‌دلیل متوقف نکند. | اجرای دو Task با یک خطای محلی و یک Session مشترک | مرز Task در Runtime §25 است؛ thread-safety واقعی MT5 از استقلال منطقی Task نتیجه نمی‌شود. |
+
+**کنترل هم‌پوشانی:** CONN-01 تا CONN-07 با آزمون‌های SES-T02 تا SES-T11 در Runtime هم‌راستا هستند؛ اینجا نباید همان قواعد دوباره تعریف شوند. آزمون سراسری tests/test_no_orders.py مالک ممنوعیت قابلیت معاملاتی است؛ CONN-05 یا CONN-06 فقط باید اطمینان دهند lifecycle اتصال مسیر ممنوع را اضافه نمی‌کند. تک‌نمونه‌ای برنامه نیز با Session واحد یکی نیست و همچنان در GAP-02 پیگیری می‌شود.
+
+#### A.5.11.2. tests/mt5/test_symbol_discovery.py
+
+**مالک مرجع:** SYM-001 و اجزای SymbolIdentity/Discovery در Core بخش ۶ و Runtime §24.2. GAP-01 فقط در محدوده موجود خودش پیگیری می‌شود؛ این آزمون مجوز ایجاد SymbolMapping module یا مسیر جدید نیست.
+
+| واحد assertion پیشنهادی | شرط قابل آزمون | شواهد لازم | مرز/محدودیت |
+|---|---|---|---|
+| SYM-D01 — حفظ نام دقیق بروکر | نام symbol عیناً با prefix/suffix و case منبع حفظ شود؛ نام استاندارد حدسی جایگزین نشود. | fixture چند بروکر با نام‌های متفاوت برای ابزار مشابه | نام بروکر به‌تنهایی هویت canonical نیست؛ schema/identity نهایی تابع SYM-001 و DATA-001 است. |
+| SYM-D02 — عدم تطبیق حدسی | انتخاب خودکار بر اساس شباهت رشته، حذف suffix/prefix یا فرض نام رایج انجام نشود؛ فقط mapping مصوب/صریح پذیرفته شود. | تست منفی برای نام‌های مشابه، alias و collision | قواعد نهایی manual/automatic mapping هنوز باید از SYM-001 بیاید؛ این بخش انتخاب جدیدی تصویب نمی‌کند. |
+| SYM-D03 — scope بروکر | یک نام مشابه در دو BrokerContext بدون تطبیق هویت به یک نماد واحد فروکاسته نشود. | fixture دو context با broker_symbol_name یکسان و metadata متفاوت | یکتایی و تولید symbol_id هنوز تصمیم رسمی لازم دارد؛ آزمون فقط مانع ادغام بی‌مدرک می‌شود. |
+| SYM-D04 — نماد ناشناخته/ناموجود | نماد ناشناخته، غیرفعال یا غیرقابل‌دسترسی با وضعیت/علت روشن گزارش شود؛ substitution خاموش ممنوع باشد. | پاسخ discovery مثبت، خالی، ناقص و خطادار | تمایز unavailable، not selected و API error باید با schema/status رسمی سازگار شود. |
+| SYM-D05 — تغییر metadata | تغییر metadata قابل تشخیص باشد و fingerprint فقط نشانه تغییر تلقی شود، نه اثبات هویت یا مجوز. | fixture تغییر digits/tick_size/contract metadata و مقایسه fingerprint | مدل metadata و اثر تغییر بر mapping تابع SYM-001 است؛ سیاست migration/invalidating هنوز باز است. |
+| SYM-D06 — مرز Session | Discovery فقط از Session معتبر تحویل‌گرفته‌شده استفاده کند و initialize/shutdown نکند. | call spy روی Session Owner و Discovery | مالک اتصال در Runtime §24 است؛ این آزمون اتصال و discovery را در یک مالک ادغام نمی‌کند. |
+| SYM-D07 — Market Watch و انتخاب نماد | رفتار انتخاب/فعال‌سازی نماد در Market Watch فقط مطابق policy رسمی قابل ردیابی باشد و تغییر خاموش رخ ندهد. | fixture وضعیت‌های موجود/غایب و ثبت عملیات تغییر | مجوز و رفتار تغییر Market Watch باید از Specification/SYM-001 روشن شود؛ از نام test_symbol_discovery نتیجه نمی‌شود. |
+
+**محدودیت:** تا زمانی که SYM-001، هویت canonical و قواعد mapping را نهایی نکرده، تست نمی‌تواند symbol_id یا fingerprint قطعی را از خودش تعریف کند. هدف فعلی اثبات عدم حدس و حفظ context است، نه تثبیت الگوریتم نگاشت.
+
+#### A.5.11.3. tests/mt5/test_timeutil.py
+
+**مرز با آزمون سراسری:** tests/test_single_time_source.py مالک تفکیک clock domain و منبع زمان برنامه است؛ tests/mt5/test_timeutil.py باید فقط تبدیل و تفسیر زمان منبع/بروکر به UTC را در محدوده Market Data بیازماید. قواعد مشترک تکرار نشوند.
+
+| واحد assertion پیشنهادی | شرط قابل آزمون | شواهد لازم | مرز/محدودیت |
+|---|---|---|---|
+| TIME-UTIL-01 — semantics زمان Bar | timestamp خام MT5 طبق قرارداد API به‌عنوان زمان بازشدن کندل تفسیر شود، نه زمان بسته‌شدن. | fixture Bar با زمان خام و انتظار تبدیل‌شده | قرارداد Market Data این معنا را تصریح می‌کند؛ تبدیل نباید بر اساس ظاهر نمودار حدس زده شود. |
+| TIME-UTIL-02 — تبدیل UTC | تبدیل با timezone رسمی/مستند منبع انجام شود و UTC canonical تولید کند. | fixture offsetهای مشخص و مقایسه خروجی UTC | timezone محلی سیستم نباید منبع تبدیل بازار باشد. |
+| TIME-UTIL-03 — استقلال از timezone میزبان | اجرای همان ورودی با timezoneهای مختلف Windows نتیجه UTC یکسان بدهد. | اجرای ماتریسی با timezone میزبان متفاوت یا clock/timezone کنترل‌شده | آزمون fake فقط منطق تبدیل را ثابت می‌کند؛ semantics واقعی بروکر نیازمند شاهد محیطی است. |
+| TIME-UTIL-04 — DST مرزی | داده قبل/بعد تغییر DST بروکر بدون جابه‌جایی خاموش یا ambiguity پنهان تبدیل شود. | fixture مرزی DST و آزمون سناریویی tests/scenarios/test_broker_dst_change.py | قاعده timezone/DST بروکر و session هنوز باید از تصمیم/شواهد رسمی تکمیل شود. |
+| TIME-UTIL-05 — حفظ مقدار خام و provenance | مقدار خام زمان و روش/منبع تبدیل قابل ردیابی باقی بماند. | مقایسه raw timestamp، canonical UTC و metadata تبدیل | زمان دریافت و پردازش متعلق به clock برنامه‌اند و نباید در timeutil به زمان بازار تبدیل شوند. |
+| TIME-UTIL-06 — دقت و واحد زمان | ثانیه و میلی‌ثانیه یا precisionهای مختلف بدون گردکردن/جایگزینی خاموش تفسیر شوند. | fixture با دقت متفاوت و مقادیر مرزی | در Tick، قرارداد Market Data حفظ time_msc را جداگانه الزام می‌کند؛ semantics نهایی همچنان تابع DATA-001 است. |
+
+#### A.5.11.4. tests/mt5/test_candles_validator.py
+
+**مالک مرجع:** مسیر mt5/market_data/validator.py فقط اعتبار ساختاری یک رکورد Candle/Tick را می‌سنجد. کیفیت کل سری، gap، duplicate در سطح سری، freshness، sufficiency، pagination و تبدیل پاسخ API مالک این validator نیستند؛ مرز آن‌ها در Market Data Contract بخش ۱۳ و بخش‌های ۱۷ تا ۲۲ تفکیک شده است.
+
+| واحد assertion پیشنهادی | شرط قابل آزمون | شواهد لازم | مرز/محدودیت |
+|---|---|---|---|
+| CVAL-01 — فیلد و نوع | فیلدهای الزامی و نوع عددی/زمانی هر Candle طبق DATA-001 پذیرفته یا رد شوند. | fixture معتبر و fixture فیلد مفقود/نوع نادرست | فهرست قطعی فیلدها و unknown-field policy هنوز در DATA-001 باز است. |
+| CVAL-02 — finite بودن مقادیر | NaN و ±Infinity در قیمت‌ها/حجم‌های عددی پذیرفته نشوند. | fixture برای NaN و ±Infinity | صفر/منفی بودن قیمت به‌صورت عمومی ممنوع نیست مگر تصمیم/قاعده مربوط آن را مشخص کند؛ تست نباید چنین قاعده‌ای بسازد. |
+| CVAL-03 — رابطه OHLC | high از open/close/low کمتر نباشد و low از open/close/high بیشتر نباشد؛ ناسازگاری ساختاری رد شود. | fixtureهای مرزی معتبر و OHLC ناسازگار | این assertion فقط صحت ساختاری رکورد است، نه تشخیص شکست/الگوی تحلیل. |
+| CVAL-04 — semantics زمان رکورد | timestamp قابل تبدیل و با semantics مورد انتظار Candle سازگار باشد؛ زمان آینده/غیرقابل‌تبدیل بدون ردپا اصلاح نشود. | fixture timestamp معتبر، آینده و نامعتبر | freshness و no-lookahead سراسری در آزمون‌های مربوط است؛ validator نباید cutoff/threshold موازی تعیین کند. |
+| CVAL-05 — missing در برابر zero | فیلد غایب به صفر تبدیل نشود؛ صفر واقعی و missing از هم متمایز بمانند. | fixture فیلد حذف‌شده در برابر مقدار صفر | قواعد فیلدهای اختیاری و volume تابع DATA-001 است؛ نبود فیلد نباید به‌طور حدسی پر شود. |
+| CVAL-06 — وضعیت کندل | OPEN/CLOSED/UNKNOWN فقط با evidence و schema معتبر پذیرفته شود؛ صرف گذشت مدت اسمی timeframe، CLOSED را ثابت نکند. | fixture کندل باز/بسته/نامشخص و evidence مربوط | status و evidence نهایی تابع DATA-001/HIST-002 است؛ validator حق اختراع evidence ندارد. |
+| CVAL-07 — حفظ داده خام و عدم اصلاح خاموش | رکورد نامعتبر یا ناسازگار بدون trace حذف یا normalize خاموش نشود. | مقایسه ورودی خام، نتیجه validation و error/evidence | reject/quarantine/partial consumption هنوز تصمیم لازم دارد؛ آزمون نباید یکی را انتخاب کند. |
+
+**تفکیک حیاتی:** یک Candle می‌تواند از نظر ساختاری معتبر باشد، ولی سری شامل gap، duplicate، داده stale یا تاریخچه ناکافی باشد. PASS در tests/mt5/test_candles_validator.py به معنی PASS کیفیت سری یا پذیرش HIST-002 نیست. مسیر اختصاصی Series Quality در Target Tree فعلی صریح نیست و در GAP موجود مربوط پیگیری می‌شود؛ نباید این مسئولیت به validator منتقل شود.
+
+#### A.5.11.5. وضعیت این مرحله
+
+- چهار مسیر به assertionهای پیشنهادی شکسته شدند و مرز آن‌ها با Runtime، DATA-001، SYM-001، TF-001 و HIST-002 مشخص شد.
+- شناسه‌های CONN-xx، SYM-Dxx، TIME-UTIL-xx و CVAL-xx فقط برچسب‌های محلی این ممیزی‌اند؛ Decision ID یا Test ID رسمی نیستند.
+- رفتارهای وابسته به تصمیم باز (retry/backoff، symbol_id/mapping، DST broker، schema، candle status و reject/quarantine) عمداً به مقدار قطعی تبدیل نشده‌اند.
+- هیچ آزمون اجرایی، fake test، MT5 live test یا CI برای این مسیرها اجرا نشده است.
+- مسیرهای بعدی برای ممیزی assertion: ۲۲ تا ۳۳ (موتورهای تحلیل و شواهد)؛ مسیرهای ترکیبی باید به assertionهای مالک‌دار تفکیک شوند، بدون ادغام الگوریتم‌ها یا ساخت مالک موازی.
+
 ## 4. کنترل نگهداری این دفتر
 
 1. یافته جدید فقط پس از جست‌وجوی پوشش موجود در چهار سند Frozen و قراردادهای معماری ثبت شود.
