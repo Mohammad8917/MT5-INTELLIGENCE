@@ -987,6 +987,122 @@ SIG-003 و SIG-004 همچنان OPEN هستند. همه آستانه‌ها، ف
 
 **وضعیت این مرحله:** هفت مسیر Chart/Telegram/Persistence به assertionهای پیشنهادی تفکیک شدند. CHART-001/002، TG-001، OPS-001/003، GAP-09/11/12 و DEL-G04..G10 تغییر نکردند. هیچ فناوری DB، policy retry، reconciliation، object namespace، migration یا recovery تصویب نشده و هیچ آزمون اجرایی/PASS ادعا نمی‌شود.
 
+
+### A.5.15. تفکیک assertionهای Backtesting، Integration، Regression و Property (مرحله ششم)
+
+**دامنه:** مسیرهای ۴۶ تا ۵۲ جدول A.5.9:
+- `tests/backtesting/test_costs.py`
+- `tests/backtesting/test_walk_forward.py`
+- `tests/backtesting/test_metrics.py`
+- `tests/integration/test_live_pipeline.py`
+- `tests/regression/test_tool_matrix_regression.py`
+- `tests/property/test_pivot_no_repaint.py`
+- `tests/property/test_no_lookahead_property.py`
+
+**مراجع تطبیق:** PROJECT_SPECIFICATION بخش‌های ۳، ۴، ۱۰، ۱۱ و ۱۲؛ Decision Register BT-001 تا BT-004، BASE-001 و ADAPT-001؛ Backtest Contract BT-C01..C08؛ Analysis Engine Contract AN-C02..C07؛ Signal Contract SIG-C02..C05؛ Evidence Contract EVID-C03/C04؛ Runtime §25.9–25.10؛ Matrix و GAP-08/S3S4-G08. این بخش قرارداد یا معیار عددی جدیدی تصویب نمی‌کند.
+
+**قاعده مشترک:** بک‌تست باید داده و سیگنال canonical را replay کند، نه اینکه منطق سیگنال را برای بهترشدن نتیجه تغییر دهد. آزمون integration جایگزین آزمون واحد دامنه‌ها نیست؛ regression ماتریس انتخاب را مالک الگوریتم ابزارها نمی‌کند؛ property test نیز فقط invariantهای تولیدشده را می‌سنجد و جایگزین fixtureهای تصمیمی/آزمون محیط واقعی نیست.
+
+#### A.5.15.1. `tests/backtesting/test_costs.py` — BT-002 / S3S4-G08
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت و شواهد |
+|---|---|---|
+| BTCOST-01 — single cost owner | spread، commission، swap و slippage هرکدام فقط طبق مدل واحد BT-002 و در یک مرحله مشخص اعمال شوند. | BT-C02/C04/C05؛ SIG-003 مالک قیمت سیگنال است و هزینه بک‌تست را دوباره کسر نمی‌کند. |
+| BTCOST-02 — no double charging | هزینه‌ای که قبلاً در ورودی/معیار لحاظ شده، برای همان جزء/معیار دوباره کسر نشود. | S3S4-G08 محل انحصاری مالکیت/پذیرش هزینه؛ GAP-08 فقط یکپارچگی بک‌تست را دنبال می‌کند. |
+| BTCOST-03 — cost source provenance | منبع، زمان، واحد، نماد، فرض و در دسترس‌بودن هر جزء هزینه در run قابل ردیابی باشد. | BT-C03/C06 و DATA-001؛ هزینه فرضی از داده واقعی broker جدا بماند. |
+| BTCOST-04 — unavailable cost | وقتی یک جزء هزینه موجود نیست، مدل با فرض خاموش/صفرسازی بی‌ردپا نتیجه را خوش‌بینانه نکند. | policy unavailable در BT-002 باز است؛ این دفتر fallback یا مقدار هزینه تعیین نمی‌کند. |
+| BTCOST-05 — symbol/account context | مشخصات قرارداد نماد/بروکر و واحدهای هزینه برای محاسبه قابل تطبیق باشند؛ تبدیل واحد یا قرارداد با حدس انجام نشود. | SYM-001، DATA-001 و BT-002؛ metadata معتبر باید منبع داشته باشد. |
+| BTCOST-06 — net/gross separation | نتیجه gross، هزینه اجزا و net result از هم قابل تفکیک و بازسازی باشند. | BT-001/002؛ فرمول نهایی metrics تابع BT-001 است. |
+
+**مورد باز:** منبع/اولویت spread، commission، swap و slippage، مدل unavailable، زمان اعمال و تبدیل واحد هنوز در BT-002 تثبیت نشده‌اند. تا زمان تصمیم و fixtureهای پذیرفته‌شده، تست نمی‌تواند با مقادیر فرضی PASS پذیرش واقعی بدهد.
+
+#### A.5.15.2. `tests/backtesting/test_walk_forward.py` — BT-003 / GAP-08
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت و شواهد |
+|---|---|---|
+| BTFWD-01 — dataset partition integrity | train/validation/test و پنجره‌های walk-forward با مرز زمانی و شناسه dataset مشخص، بدون هم‌پوشانی غیرمجاز ساخته شوند. | BT-003؛ split boundaries و semantics هنوز باید در تصمیم مالک تثبیت شوند. |
+| BTFWD-02 — future leakage exclusion | هیچ رکورد، label، feature یا revision که در زمان تصمیم قابل دسترس نبوده، وارد train/validation/test مربوط نشود. | BT-C06، DEL-G09 و DATA-001؛ event time با receive/availability time یکی نیست. |
+| BTFWD-03 — embargo/gap handling | هر فاصله/embargo لازم طبق سیاست مصوب اعمال و در گزارش ثبت شود؛ اندازه آن از حدس آزمون نیاید. | BT-003؛ مقدار و روش embargo باز است. |
+| BTFWD-04 — parameter isolation | تنظیم پارامتر با داده test/OOS یا انتخاب پسینی پنجره مطلوب انجام نشود. | BT-003؛ بهینه‌سازی سیگنال در زمان ارزیابی ممنوع است. |
+| BTFWD-05 — reproducible split | نسخه داده، بازه، seed، split، پارامتر و کد ثابت، تقسیم‌بندی قابل بازتولید بدهند. | BT-C06 و provenance DATA-001/BASE-008. |
+| BTFWD-06 — revised history | اصلاح داده تاریخی باعث مشخص‌شدن نسخه run و تفاوت نتیجه شود؛ خروجی قبلی بی‌صدا به‌عنوان همان run نمایش داده نشود. | BT-C06 و Evidence EVID-C04؛ snapshot/version semantics باز است. |
+| BTFWD-07 — insufficient history | ناکافی‌بودن داده/رژیم/نمونه به نتیجه قطعی یا برتری مدل تبدیل نشود. | HIST-002 و BT-004؛ کفایت نمونه از آزمون split جداست. |
+
+**مورد باز:** روش split، اندازه پنجره‌ها، embargo، معیار OOS و سیاست اصلاح تاریخچه هنوز از BT-003/داده canonical باید بیایند. نام walk_forward.py یا سبزشدن یک synthetic test این تصمیم‌ها را تثبیت نمی‌کند.
+
+#### A.5.15.3. `tests/backtesting/test_metrics.py` — BT-001 و BT-004
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت و شواهد |
+|---|---|---|
+| BTMET-01 — metric formula correctness | هر metric با fixtureهای دستی/قابل محاسبه و تعریف رسمی BT-001 تطبیق داده شود. | BT-001 مالک فرمول metric؛ فرمول/روش نهایی هنوز تعیین نشده است. |
+| BTMET-02 — gross/net and cost attribution | metricها مشخص کنند از داده gross یا net و کدام اجزای هزینه استفاده می‌کنند؛ هزینه دوباره اعمال نشود. | BT-001 مصرف‌کننده خروجی BT-002؛ cost model فقط BT-002. |
+| BTMET-03 — sample adequacy separation | مقدار metric با کفایت نمونه یکی نشود؛ نتیجه آماری ناکافی جداگانه نامعتبر/نامعین باقی بماند. | BT-004 مالک کفایت/معیار رد؛ BT-001 مالک محاسبه metric. |
+| BTMET-04 — subgroup integrity | گزارش به تفکیک نماد/timeframe/رژیم با مجموعه نمونه و مخرج درست ساخته شود؛ حذف گروه کم‌نمونه پنهان نماند. | BT-001 و BT-004؛ قواعد حداقل نمونه در BT-004 باز است. |
+| BTMET-05 — uncertainty and undefined cases | تقسیم بر صفر، تعداد معامله ناکافی یا داده ناقص به مقدار ظاهراً معتبر تبدیل نشود؛ undefined/insufficient با معنای روشن گزارش شود. | Core status و BT-001/004؛ مقدار fallback یا threshold اینجا تعیین نمی‌شود. |
+| BTMET-06 — independent fixtures | fixture metric و fixture sample adequacy مستقل باشند تا PASS یکی دیگری را تأیید نکند. | دو مالک تصمیم، حتی در یک فایل آزمون، assertion مستقل دارند. |
+| BTMET-07 — reproducible report | ورودی، نسخه، فرض هزینه، تنظیمات و بازه run در خروجی گزارش قابل بازسازی باشند. | BT-C03/C06 و provenance؛ report path مالک metric formula نیست. |
+
+**مورد باز:** BT-001 و BT-004 هر دو در Matrix به metrics.py مرتبط‌اند؛ این به معنی یک مسئولیت واحد نیست. فرمول metric و کفایت/رد نمونه باید به assertion و خروجی جدا متصل شوند. هیچ تعداد حداقل معامله یا threshold عملکردی در این ممیزی پیشنهاد نمی‌شود.
+
+#### A.5.15.4. `tests/integration/test_live_pipeline.py` — آزمون یکپارچه چنددامنه‌ای
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت و شواهد |
+|---|---|---|
+| INT-01 — end-to-end identity continuity | هویت Broker/Symbol/Timeframe/Session/Task، داده، analysis، signal و consumer در کل pipeline بدون substitution خاموش حفظ شود. | هویت هر لایه از DATA-001/SYM-001/TF-001 و قرارداد مالک؛ integration مالک schema موازی نیست. |
+| INT-02 — canonical handoff | هر مرحله خروجی canonical نسخه‌دار را به مرحله بعد تحویل دهد؛ orchestrator فقط جمع‌آوری/انتقال کند و الگوریتم را بازاجرا/امتیازدهی نکند. | Runtime §25.9، ADAPT-001 و SIG-C03. |
+| INT-03 — partial failure isolation | خطای یک symbol/timeframe/engine یا consumer به خروجی مستقل دیگر سرایت نکند؛ نتیجه ناقص به موفقیت کامل ارتقا نیابد. | Runtime §25 و Core status؛ aggregation policy نهایی هنوز باز است. |
+| INT-04 — chart/telegram consumer consistency | Chart و Telegram همان signal/event/version canonical را مصرف کنند؛ خطای نمایش یا delivery، lifecycle سیگنال را تغییر ندهد. | Chart/Telegram Contracts، SIG-C03 و TG-C04. |
+| INT-05 — persistence/delivery boundary | event canonical، outbox، storage transaction و delivery state در سناریوی crash به‌صورت قابل تفکیک ردیابی شوند. | OPS-001، TG-001، DEL-G07/DEL-G10؛ integration جایگزین آزمون اختصاصی atomicity نیست. |
+| INT-06 — fault injection by boundary | قطع MT5، داده stale، timeout، restart، خطای chart، Telegram UNKNOWN و storage failure جدا تزریق شوند و مالک خطا قابل تشخیص باشد. | قرارداد مالک هر دامنه؛ fake/mock فقط رفتار fake boundary را ثابت می‌کند. |
+| INT-07 — no-order and security invariants | pipeline هیچ مسیر سفارش معاملاتی/افشای secret ایجاد نکند. | آزمون‌های سراسری A.5.10؛ integration مکمل است و مالک دوم policy نمی‌شود. |
+| INT-08 — real vs simulated evidence | برای هر مرحله مشخص شود fake adapter، sandbox یا MT5/Telegram واقعی بوده؛ ادعای رفتار واقعی فقط با شواهد همان محیط پذیرفته شود. | PROJECT_SPECIFICATION §12؛ ثبت environment/version/fixture/command/artifact الزامی است. |
+
+**محدودیت:** یک integration PASS فقط همان pipeline، محیط، fixture و مسیر اجرا را پوشش می‌دهد؛ جایگزین آزمون واحد، fault test، property test یا آزمون واقعی وابسته به MT5/Telegram نیست. مالک integration test runner و مجری/بازبین آن در Target Tree به‌صورت رسمی تعیین نشده‌اند.
+
+#### A.5.15.5. `tests/regression/test_tool_matrix_regression.py` — ADAPT-001 / GAP-06 و GAP-07
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت و شواهد |
+|---|---|---|
+| TOOLREG-01 — single matrix source | انتخاب/رد ابزار فقط از یک ماتریس نسخه‌دار ADAPT-001 انجام شود؛ ماتریس موازی در Analysis/Runtime/Signal ایجاد نشود. | ADAPT-001 مالک selection؛ Runtime §25.9 فقط انتقال/تجمیع را مالک است. |
+| TOOLREG-02 — regime-to-tool mapping | برای fixtureهای رژیم معتبر، ابزارهای مجاز/غیرمجاز و reason code با ماتریس مصوب تطبیق داده شوند. | معیار/ماتریس و fallback هنوز در ADAPT-001 باز است؛ fixture نباید مقدار دلخواه تعیین کند. |
+| TOOLREG-03 — detector/selector boundary | خروجی regime detector به selector canonical متصل شود؛ selector خود الگوریتم تشخیص رژیم را تکرار نکند. | ADAPT-001 و یافته A.5.12؛ مالک/path detector در Target Tree هنوز کامل تثبیت نشده است. |
+| TOOLREG-04 — evidence overlap control | ابزارهای منتخب نتوانند خروجی‌های مشتق از یک family را بدون استقلال اثبات‌شده چند رأی مستقل تلقی کنند. | BASE-008/Evidence و Runtime §25.9؛ انتخاب ابزار مالک family identity نیست. |
+| TOOLREG-05 — deterministic matrix versioning | ورودی regime/context و نسخه ماتریس ثابت، انتخاب قابل بازتولید بدهند؛ تغییر ماتریس با نسخه قبلی اشتباه نشود. | DATA-001/ADAPT-001 و provenance. |
+| TOOLREG-06 — fallback/unavailable | detector نامعتبر، regime نامعلوم یا ابزار unavailable به انتخاب حدسی یا اجرای موتور ممنوع منجر نشود. | policy fallback در ADAPT-001 باز است؛ نتیجه باید مطابق status عمومی و علت قابل ردیابی باشد. |
+| TOOLREG-07 — regression impact trace | تغییر ماتریس، fixtureهای متأثر و اختلاف انتخاب قبل/بعد قابل بازبینی باشند؛ تغییر مورد انتظار از تغییر ناخواسته تفکیک شود. | ADAPT-001 و معیار تغییر/نسخه؛ صرف snapshot output بدون علت و نسخه کافی نیست. |
+
+#### A.5.15.6. `tests/property/test_pivot_no_repaint.py` — BASE-001 / تکمیل A.5.12
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت و شواهد |
+|---|---|---|
+| PROP-PIV-01 — confirmed pivot immutability | برای ورودی‌های تولیدشده، pivot پس از تأیید طبق قواعد BASE-001 بدون revision/invalidation معتبر جابه‌جا یا حذف نشود. | معنای confirmation/revision فقط BASE-001؛ تفصیل رفتاری در A.5.12.1، PIV-01/PIV-02 است. |
+| PROP-PIV-02 — future suffix invariance | افزودن suffix داده آینده نباید خروجی pivot تأییدشده در cutoff گذشته را تغییر دهد، جز در revision صریح و مجاز طبق قرارداد. | DEL-G09 و BASE-001؛ این آزمون property مکمل fixtureهای pivot است. |
+| PROP-PIV-03 — reproducible generated cases | seed، نسخه generator و ورودی شکست‌ساز ثبت شود تا counterexample قابل بازتولید باشد. | test infrastructure/runner؛ سیاست seed و owner اجرایی در Target Tree هنوز مشخص نشده است. |
+| PROP-PIV-04 — provisional/confirmed distinction | تولید داده تصادفی نتواند pivot provisional را به confirmed ارتقا دهد مگر شرط تأیید مالک BASE-001 برقرار باشد. | Core validity و BASE-001؛ SUCCESS به معنی CONFIRMED نیست. |
+
+#### A.5.15.7. `tests/property/test_no_lookahead_property.py` — DEL-G09 / تکمیل A.5.12
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت و شواهد |
+|---|---|---|
+| PROP-NLA-01 — future append invariance | با افزودن داده بعد از cutoff، خروجی تصمیم در cutoff قبلی ثابت بماند، مگر revision مجاز و ثبت‌شده. | DEL-G09 و A.5.12.12؛ property عمومی، مسئولیت هر موتور را حذف نمی‌کند. |
+| PROP-NLA-02 — availability-time constraint | داده‌ای با event time قدیمی ولی receive/availability time پس از cutoff در تصمیم گذشته مصرف نشود. | DATA-001، EVID-C04 و DEL-G09؛ event time و availability time متفاوت‌اند. |
+| PROP-NLA-03 — permutation/ordering robustness | تغییر ترتیب دریافت یا ورود دیررس، خروجی تاریخی را بی‌ردپا تغییر ندهد؛ ترتیب معنایی فقط از قرارداد زمان/sequence بیاید. | DEL-G03/DEL-G09؛ سیاست late data و sequence هنوز باز است. |
+| PROP-NLA-04 — cross-engine property coverage | propertyها برای موتورهای مصرف‌کننده زمان به‌صورت پارامتری اجرا شوند و شکست یک موتور در aggregate PASS پنهان نشود. | BASE/ADV/SIG owners؛ test عمومی جایگزین آزمون اختصاصی هر موتور نیست. |
+| PROP-NLA-05 — counterexample reproducibility | seed، cutoff، نسخه داده/موتور و minimal failing case ذخیره شود. | test infrastructure؛ owner و artifact policy باید تعیین شوند. |
+
+#### A.5.15.8. موارد باز و معیار تکمیل
+
+1. **BT-001/BT-004:** اشتراک metrics.py مالکیت محاسبه metric و کفایت نمونه را ادغام نمی‌کند؛ دو مجموعه assertion و خروجی مستقل لازم است.
+2. **BT-002:** cost source، missing cost، واحدها و اعمال یک‌باره هنوز تصمیم‌محورند؛ S3S4-G08 مرجع جزئیات انحصاری هزینه است.
+3. **BT-003:** split, embargo, OOS, leakage و history revision باید از تصمیم/fixture مصوب استخراج شوند؛ threshold یا اندازه پنجره حدس زده نشود.
+4. **Integration:** مرز fake/real و سطح پوشش هر مرحله باید ثبت شود؛ یک PASS سراسری، PASS تک‌تک دامنه‌ها را ثابت نمی‌کند.
+5. **Tool Matrix:** ADAPT-001 تنها مالک انتخاب ابزار است؛ detector، engine، Orchestrator و Signal مصرف‌کننده/تولیدکننده در مرزهای خود باقی می‌مانند.
+6. **Property tests:** A.5.12 assertionهای معنایی pivot/no-lookahead را پوشش داده است؛ این بخش فقط روش تولید ورودی، invariantهای دنباله‌ای و reproducibility را تکمیل می‌کند و قاعده موازی نمی‌سازد.
+7. **Coverage evidence:** برای هر property/integration/regression باید تعداد/نوع generated cases، seed، نسخه generator، counterexample، environment، command، artifact، نتیجه و بازبین ثبت شود. عدد پوشش یا PASS بدون این داده‌ها قابل ادعا نیست.
+8. **Status:** هیچ‌یک از هفت مسیر این مرحله اجرا نشده‌اند؛ Target Tree وجود تست اجرایی را اثبات نمی‌کند. شناسه‌های BTCOST/BTFWD/BTMET/INT/TOOLREG/PROP-PIV/PROP-NLA برچسب ممیزی‌اند، نه شناسه رسمی تست/تصمیم/GAP.
+
+**وضعیت این مرحله:** هفت مسیر Backtesting/Integration/Regression/Property به assertionهای پیشنهادی تفکیک شدند. BT-001..004، ADAPT-001، BASE-001، DEL-G09 و GAP-08 تغییر نکردند. هیچ فرمول metric، cost model، split policy، threshold، seed policy یا ماتریس انتخاب جدید تصویب نشده و هیچ آزمون اجرایی/PASS ادعا نمی‌شود.
+
 ## 4. کنترل نگهداری این دفتر
 
 1. یافته جدید فقط پس از جست‌وجوی پوشش موجود در چهار سند Frozen و قراردادهای معماری ثبت شود.
