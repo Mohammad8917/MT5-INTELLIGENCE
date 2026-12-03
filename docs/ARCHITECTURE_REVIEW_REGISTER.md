@@ -1103,6 +1103,179 @@ SIG-003 و SIG-004 همچنان OPEN هستند. همه آستانه‌ها، ف
 
 **وضعیت این مرحله:** هفت مسیر Backtesting/Integration/Regression/Property به assertionهای پیشنهادی تفکیک شدند. BT-001..004، ADAPT-001، BASE-001، DEL-G09 و GAP-08 تغییر نکردند. هیچ فرمول metric، cost model، split policy، threshold، seed policy یا ماتریس انتخاب جدید تصویب نشده و هیچ آزمون اجرایی/PASS ادعا نمی‌شود.
 
+
+### A.5.16. تفکیک assertionهای زیرساخت آزمون، Fixture و سناریوهای شکست (مرحله هفتم)
+
+**دامنه:** مسیرهای ۱ تا ۱۴ جدول A.5.9:
+- زیرساخت و Fixtureها: `tests/conftest.py` و `tests/fixtures/candles_valid.json`، `candles_gap.json`، `candles_duplicate.json`، `candles_future.json`، `candles_stale.json`.
+- سناریوها: `tests/scenarios/test_false_breakout.py`، `test_late_entry_after_spike.py`، `test_w1_h4_conflict.py`، `test_no_trend_market.py`، `test_mt5_disconnect_mid_analysis.py`، `test_telegram_disconnect_mid_send.py`، `test_restart_after_crash.py` و `test_broker_dst_change.py`.
+
+**مراجع تطبیق:** PROJECT_SPECIFICATION §§1–4، 6، 8، 11–12؛ Core Contract §§1–4؛ Market Data Contract §§11–23؛ Runtime §§24–25؛ Signal Contract SIG-C02..C08؛ Telegram Contract TG-C02..C06؛ Persistence Contract OPS1-C02..C05؛ Analysis Engine Contract AN-C02..C07؛ DATA-001، SYM-001، TF-001، HIST-002، BASE-001/003، ADV-001، ADAPT-001، SIG-002/003/004، TG-001، OPS-001/003 و DEL-G03/09/10. این بخش مالکیت فایل اجرایی یا policy جدید ایجاد نمی‌کند.
+
+**قاعده مشترک:** Fixture داده مرجع آزمون است، نه الزاماً داده پذیرفته‌شده یا شاهد اجرای موفق. سناریوی end-to-end باید مرز fake/real و fault injection را مشخص کند. نتیجه هر سناریو باید به مالک دامنه‌ای مربوط بازگردد؛ یک سناریوی چنددامنه‌ای مجوز ادغام مسئولیت‌ها نیست.
+
+#### A.5.16.1. `tests/conftest.py` — زیرساخت مشترک آزمون
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت و شواهد |
+|---|---|---|
+| CONF-01 — fixture isolation | state، clock، database، MT5 fake، Telegram fake و تنظیمات هر تست از تست دیگر نشت نکند. | مالک فنی/مجری زیرساخت آزمون در Target Tree مشخص نشده؛ این فایل مالک policy دامنه‌ای نیست. |
+| CONF-02 — deterministic clock | آزمون‌های زمانی از clock تزریق‌پذیر و کنترل‌شده استفاده کنند؛ ساعت سیستم در تست‌های قطعی نتیجه را تغییر ندهد. | Core/DEL-G09 و `tests/test_single_time_source.py` مرجع semantics زمان‌اند؛ conftest فقط ابزار فراهم می‌کند. |
+| CONF-03 — explicit fake/real boundary | هر fixture یا adapter با برچسب fake، sandbox یا واقعی مشخص باشد؛ fake موفق به‌عنوان شاهد MT5/Telegram واقعی گزارش نشود. | PROJECT_SPECIFICATION §12؛ ثبت environment و artifact الزامی است. |
+| CONF-04 — cleanup and resource safety | منابع، اتصال‌ها، temp files، locks و DBهای آزمون پس از success/failure پاک‌سازی یا وضعیت باقی‌مانده آشکار شود. | مالک منبع واقعی همان قرارداد است؛ cleanup عمومی نباید lock معتبر یا داده خارج از scope را حذف کند. |
+| CONF-05 — no secret leakage in test artifacts | fixture، traceback، report و log آزمون secret واقعی نداشته باشند؛ secret مصنوعی برای آزمون redaction از secret واقعی تفکیک شود. | SEC-001 و آزمون سراسری `tests/test_no_secrets.py`؛ conftest policy امنیتی مستقل نمی‌سازد. |
+| CONF-06 — reproducible failure | seed، نسخه fixture، تنظیمات و command شکست برای بازاجرای مستقل ثبت شود. | test infrastructure owner و artifact format هنوز تعیین نشده‌اند. |
+
+**مورد باز:** Target Tree فقط مسیر conftest را معرفی می‌کند؛ fixture factoryها، clock injection، fake adapter lifecycle، DB isolation، seed policy و مسئول نگهداری زیرساخت مشخص نشده‌اند. این موارد نباید به ایجاد فایل کمکی جدید بدون بازنگری درخت منجر شوند.
+
+#### A.5.16.2. Fixtureهای کندل — DATA-001 / HIST-002 / DEL-G03 / DEL-G09 / GAP-04
+
+**الف) `tests/fixtures/candles_valid.json`**
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت |
+|---|---|---|
+| FIX-VALID-01 — schema-valid positive case | fixture با schema/version پذیرفته‌شده DATA-001، فیلدهای الزامی و نوع‌های صحیح سازگار باشد. | DATA-001 مالک schema؛ fixture فعلی فقط نامزد مثبت است، نه fixture پذیرفته‌شده. |
+| FIX-VALID-02 — semantic candle integrity | timestamp، OHLC، volume/spread و bar status با قواعد مصوب معتبر باشند. | validator رکورد و HIST-002 کیفیت سری دو مالک جدا هستند. |
+| FIX-VALID-03 — provenance/context | symbol، timeframe، broker context و منبع/زمان داده برای تست قابل تشخیص باشند. | SYM-001، TF-001 و DATA-001؛ نام نماد به‌تنهایی identity نیست. |
+
+**ب) `tests/fixtures/candles_gap.json`**
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت |
+|---|---|---|
+| FIX-GAP-01 — missing interval detection | فاصله زمانی مورد انتظار در context نماد/timeframe/session مشخص قابل تشخیص باشد. | HIST-002/GAP-04؛ فاصله تقویمی به‌تنهایی gap بازار نیست. |
+| FIX-GAP-02 — closed market vs missing data | تعطیلی بازار/session و نبود داده واقعی از gap/قطع دریافت تفکیک شوند. | calendar/session semantics و HIST-002؛ آستانه و تقویم مصوب لازم است. |
+| FIX-GAP-03 — no synthetic fill | رکورد یا کندل مصنوعی برای پرکردن gap بدون policy مصوب ساخته نشود. | Market Data/HIST-002؛ تحلیل‌کننده حق repair داده خام را ندارد. |
+
+**ج) `tests/fixtures/candles_duplicate.json`**
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت |
+|---|---|---|
+| FIX-DUP-01 — exact duplicate | دو رکورد هم‌هویت و هم‌payload به‌عنوان duplicate قابل شناسایی باشند؛ اثر بر series/event مشخص باشد. | DATA-001 و HIST-002؛ identity و dedup در سطح پیام/سری باید تفکیک شود. |
+| FIX-DUP-02 — conflicting duplicate | timestamp یکسان با payload متفاوت به‌عنوان تعارض آشکار شود، نه overwrite خاموش. | DATA-001/HIST-002؛ انتخاب نسخه برنده بدون policy ممنوع. |
+| FIX-DUP-03 — ordering/sequence | timestamp تکراری، sequence provider و ترتیب دریافت از هم تفکیک شوند. | DEL-G03 و DATA-001؛ sequence داخلی جعلی ساخته نشود. |
+
+**د) `tests/fixtures/candles_future.json`**
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت |
+|---|---|---|
+| FIX-FUT-01 — future timestamp detection | timestamp خارج از cutoff/محدوده مجاز با clock source مشخص تشخیص داده شود. | DATA-001 و DEL-G09؛ ساعت سیستم به‌صورت ضمنی مرجع قطعی نیست. |
+| FIX-FUT-02 — market vs receive time | زمان بازار، دریافت و دسترسی برای تصمیم در fixture قابل تفکیک باشد. | DATA-001 و EVID-C04؛ یک timestamp واحد برای همه معناها کافی نیست. |
+| FIX-FUT-03 — no lookahead consumption | داده آینده یا داده‌ای که پس از cutoff در دسترس شده در تصمیم گذشته مصرف نشود. | DEL-G09؛ آزمون اختصاصی موتورهای مصرف‌کننده در A.5.12 و property در A.5.15 مکمل‌اند. |
+
+**هـ) `tests/fixtures/candles_stale.json`**
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت |
+|---|---|---|
+| FIX-STALE-01 — stale candidate detection | داده با age قابل محاسبه و clock/source مشخص به‌عنوان candidate stale شناسایی شود. | HIST-002/GAP-04؛ threshold freshness هنوز باز است. |
+| FIX-STALE-02 — stale vs closed session | آخرین کندل قدیمی در بازار بسته، به‌صورت خودکار معادل feed stale تلقی نشود. | HIST-002 و session/calendar context؛ policy تشخیص هنوز تعیین نشده است. |
+| FIX-STALE-03 — no signal on insufficient quality | داده stale/ناکافی طبق status/quality مصوب به سیگنال قطعی ارتقا نیابد. | Core status، HIST-002 و SIG-003؛ Fixture مالک status یا threshold نیست. |
+
+**وضعیت Fixtureها:** پنج فایل JSON در Target Tree تعریف شده‌اند؛ محتوا، schema version، checksum، پذیرش مالک، provenance و استفاده واقعی در test run از این نام‌ها اثبات نمی‌شود. DATA-001 هنوز schema ماشین‌خوان و fixture پذیرفته‌شده ندارد؛ HIST-002 نیز آستانه gap/freshness و مجموعه fixture پذیرفته‌شده را تعیین نکرده است.
+
+#### A.5.16.3. `tests/scenarios/test_false_breakout.py` — BASE-003 در برابر ADV-001
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت |
+|---|---|---|
+| SC-FB-01 — level breakout | عبور/شکست سطح canonical طبق قواعد BASE-003 تشخیص داده شود. | BASE-003 مالک breakout/false breakout؛ سطح ورودی از مالک سطح مربوط می‌آید. |
+| SC-FB-02 — false breakout classification | سناریوهای شکست ناموفق با fixtureهای مستقل و فقط معیارهای مصوب BASE-003 طبقه‌بندی شوند. | threshold، close/confirmation و invalidation هنوز در BASE-003 باز است. |
+| SC-FB-03 — BOS/CHoCH separation | BOS/CHoCH از شکست سطح مستقل تفکیک شود و دو خروجی به‌عنوان یک رخداد واحد فرض نشوند. | ADV-001 مالک BOS/CHoCH؛ ارتباط BASE-003/ADV-001 باید در تصمیم مالک صریح شود. |
+| SC-FB-04 — causal cutoff | نتیجه شکست از داده‌ای که تا زمان تصمیم در دسترس بوده ساخته شود؛ کندل باز/داده آینده موجب تأیید نشود. | DEL-G09، DATA-001 و BASE-003. |
+| SC-FB-05 — no double evidence | breakout و BOS مشتق از یک حرکت، بدون family independence اثبات‌شده دو رأی مستقل نشوند. | BASE-008/Evidence؛ detectorها مالک family نیستند. |
+
+#### A.5.16.4. `tests/scenarios/test_late_entry_after_spike.py` — SIG-004 / SIG-003
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت |
+|---|---|---|
+| SC-LATE-01 — observe before spike completion | زمان اولین مشاهده معتبر setup و زمان حرکت/جهش در fixture قابل بازسازی باشند. | SIG-004؛ setup monitoring نه قیمت‌گذاری سیگنال است و نه lifecycle. |
+| SC-LATE-02 — canonical entry comparison | قیمت فعلی/حرکت انجام‌شده با Entry/Zone canonical SIG-003 مقایسه شود؛ قیمت ورودی مجدداً ساخته نشود. | SIG-003 مالک قیمت؛ SIG-004 مصرف‌کننده. |
+| SC-LATE-03 — late-entry decision | فرصت ازدست‌رفته به ورود تعقیبی تبدیل نشود و معیار عددی فقط از نسخه مصوب SIG-004 بیاید. | آستانه‌های حرکت/فضای سود/R:R هنوز بازند. |
+| SC-LATE-04 — lifecycle mapping guard | LATE_ENTRY بدون نگاشت مصوب به EXPIRED/INVALIDATED/CANCELLED تبدیل نشود. | SIG-C04؛ انتقال lifecycle فقط SIG-003. |
+| SC-LATE-05 — no lookahead | تشخیص دیرهنگام از کندل باز، pivot تأییدنشده یا داده آینده استفاده نکند. | DEL-G09 و BASE-001؛ A.5.13.3 و A.5.15.7 مکمل‌اند. |
+
+#### A.5.16.5. `tests/scenarios/test_w1_h4_conflict.py` — SIG-002 / TF-001
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت |
+|---|---|---|
+| SC-MTF-01 — canonical timeframe inputs | W1 و H4 با هویت symbol/broker/timeframe و کیفیت معتبر وارد شوند. | TF-001/DATA-001؛ نام timeframe جایگزین identity نیست. |
+| SC-MTF-02 — full conflict state table | حالت‌های توافق، تعارض، نامشخص و داده ناکافی با expected result از پیش ثبت‌شده آزموده شوند. | SIG-002 مالک ماتریس؛ مقدارها/اولویت‌ها هنوز تعیین نشده‌اند. |
+| SC-MTF-03 — missing timeframe isolation | فقدان یا ناکافی‌بودن یک timeframe به‌عنوان رأی موافق/مخالف یا substitution timeframe دیگر تفسیر نشود. | TF-001، HIST-002 و Runtime §25.9. |
+| SC-MTF-04 — no selector duplication | انتخاب ابزار/regime در این سناریو به ماتریس SIG-002 ادغام نشود. | ADAPT-001 مالک tool selection؛ SIG-002 فقط conflict evaluation. |
+
+#### A.5.16.6. `tests/scenarios/test_no_trend_market.py` — مالک trend classification در برابر regime
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت |
+|---|---|---|
+| SC-TREND-01 — trend labels vs no-trend regime | نبود روند/رنج بازار با قواعد و fixture مشخص از برچسب‌های HH/HL/LH/LL تفکیک شود. | مالک الگوریتم trend classification در A.5.12.2 هنوز یکتا نیست؛ regime detector نیز مرز باز دارد. |
+| SC-TREND-02 — detector vs selector | تشخیص regime و انتخاب ابزار دو مرحله مجزا باشند؛ selector نتیجه detector را مصرف کند و detector ماتریس انتخاب نسازد. | ADAPT-001 مالک selection؛ مالک/path detector در Target Tree هنوز کامل مشخص نیست. |
+| SC-TREND-03 — no forced trend | داده نامشخص/ناکافی به‌زور trend صعودی/نزولی یا regime قطعی نشود. | Core status، BASE-001 و ADAPT-001؛ threshold و taxonomy از تصمیم مالک می‌آید. |
+| SC-TREND-04 — no-trend consumer behavior | مصرف‌کننده‌ها ابزار/سیگنال را فقط طبق policy مصوب برای no-trend/no-regime مدیریت کنند؛ fallback حدسی ممنوع. | ADAPT-001 و SIG-001/002؛ policy fallback و اثر بر signal هنوز باز است. |
+
+**مورد باز:** این سناریو نمی‌تواند با برچسب «no trend» هم‌زمان مالک طبقه‌بندی HH/HL/LH/LL و مالک تشخیص regime شود. مالک trend structure و مرز detector/selector باید در مسیر رسمی تعیین شوند؛ این موضوع در A.5.12 نیز ثبت شده و یافته تکراری جدید ایجاد نمی‌کند.
+
+#### A.5.16.7. `tests/scenarios/test_mt5_disconnect_mid_analysis.py` — Runtime Session / GAP-14
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت |
+|---|---|---|
+| SC-DISC-01 — Session invalidation | قطع ترمینال/ارتباط در حین Task، Session را طبق policy مالک به‌صورت قابل تشخیص نامعتبر کند. | Session Owner در Runtime §24؛ state/timeout/reconnect جزئیات بازند. |
+| SC-DISC-02 — Task outcome isolation | Taskهای متاثر نتیجه/علت مستقل داشته باشند؛ یک خطای symbol/timeframe بدون علت معتبر همه Session را متوقف نکند. | Runtime §25 و Core status؛ Orchestrator مالک الگوریتم تحلیل نیست. |
+| SC-DISC-03 — late response rejection | پاسخ Session قبلی پس از reconnect، صرف تطابق symbol/timeframe پذیرفته نشود؛ هویت Session/Task/Request تطبیق داده شود. | Runtime §25.4؛ `session_incarnation_id` و رابطه canonical با DATA-001 هنوز تصویب نشده است. |
+| SC-DISC-04 — active-call cancellation | رفتار قطع/cancel درخواست فعال فقط در صورت اثبات قابلیت API/adapter آزموده شود؛ لغو منطقی Task با توقف واقعی call یکی فرض نشود. | Runtime §25.6؛ thread-safety و cancellation واقعی هنوز اثبات نشده‌اند. |
+| SC-DISC-05 — reconnect and retry separation | reconnect Session، retry درخواست و اجرای Task جدید سه رخداد/هویت مستقل بمانند. | Runtime §§24–25، DATA-001 و GAP-14؛ policy retry باز است. |
+| SC-DISC-06 — read-only invariant | قطع/وصل و بازیابی مسیر تحلیل هیچ مسیر سفارش معاملاتی ایجاد نکند. | Specification/Core و `tests/test_no_orders.py`؛ سناریوی disconnect مالک دوم ممنوعیت سفارش نیست. |
+| SC-DISC-07 — evidence and cutoff | خروجی ناقص یا داده پس از cutoff در تحلیل جاری پذیرفته نشود؛ provenance و Session context حفظ شود. | DATA-001، BASE-008، DEL-G03/09. |
+
+**محدودیت:** fake MT5 می‌تواند منطق Session/Task و propagation را بررسی کند، اما thread-safety، reconnect و cancellation کتابخانه واقعی MT5 را ثابت نمی‌کند. آزمون واقعی نیازمند محیط، نسخه ترمینال، نسخه Python package و artifact مستقل است.
+
+#### A.5.16.8. `tests/scenarios/test_telegram_disconnect_mid_send.py` — TG-001 / DEL-G07 / DEL-G08
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت |
+|---|---|---|
+| SC-TG-01 — disconnect before send | قطع قبل از ارسال، event پایدار را بدون ثبت SENT حفظ کند. | TG-001 delivery؛ OPS-001 persistence. |
+| SC-TG-02 — timeout after remote acceptance | قطع پس از پذیرش احتمالی پیام توسط مقصد، UNKNOWN ایجاد کند؛ ارسال مجدد کور ممنوع باشد. | TG-C04 و DEL-G08. |
+| SC-TG-03 — reconciliation and duplicate guard | پس از reconnect، پیش از retry وضعیت ارسال قبلی بررسی شود و پیام تکراری ساخته نشود. | Reconciliation در Telegram؛ persistence و idempotency در OPS-001/DATA-001؛ DEL-G06/08. |
+| SC-TG-04 — outbox durability | event و idempotency reference در طول قطع/restart باقی بمانند و پس از بازیابی قابل ردیابی باشند. | Outbox در TG-C02؛ transaction و durability در OPS-001؛ atomicity در DEL-G07. |
+| SC-TG-05 — delivery/lifecycle separation | disconnect/retry/UNKNOWN فقط delivery state را تغییر دهد، نه signal lifecycle یا status تحلیل را. | TG-C04 و SIG-C04. |
+| SC-TG-06 — retry policy source | retry_after، 429، 5xx و timeout طبق policy مصوب TG-001 مدیریت شوند؛ عدد/تلاش از fixture اختراع نشود. | TG-001 باز است؛ قرارداد Telegram روش عددی تعیین نمی‌کند. |
+
+#### A.5.16.9. `tests/scenarios/test_restart_after_crash.py` — OPS-001 / OPS-003 / DEL-G10
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت |
+|---|---|---|
+| SC-CRASH-01 — crash point coverage | crash در مراحل پیش/حین/پس از write، enqueue، ارسال و checkpoint به‌صورت سناریوهای جدا تزریق شود. | OPS-001/Telegram؛ هر مرحله مالک مستقل دارد. |
+| SC-CRASH-02 — durable state recovery | پس از restart، رکوردهای commit‌شده و eventهای ناتمام با identity/version قابل بازیابی باشند؛ transaction ناقص commit تلقی نشود. | OPS-001 و DEL-G10؛ atomicity outbox در DEL-G07. |
+| SC-CRASH-03 — no duplicate delivery | رویداد SENT دوباره ارسال نشود؛ UNKNOWN قبل از reconciliation retry نشود. | TG-C04 و DEL-G06/08؛ این بخش مالک delivery policy نیست. |
+| SC-CRASH-04 — checkpoint consistency | آخرین checkpoint نماد/timeframe با داده واقعاً commit‌شده سازگار باشد؛ از ردشدن داده یا پردازش دوباره بدون ثبت جلوگیری شود. | OPS-001 و Market Data/Orchestrator؛ checkpoint policy هنوز باز است. |
+| SC-CRASH-05 — application instance guard | رفتار اجرای دوباره پس از crash با سیاست تک‌نمونه‌ای و stale-lock مصوب سازگار باشد؛ صرف وجود فایل lock یا timeout معیار حذف lock نیست. | A.1 و GAP-02؛ scope/lock/stale detection هنوز تصمیم رسمی ندارد. |
+| SC-CRASH-06 — data recovery vs installation | بازیابی DB/backup از راهنمای نصب/راه‌اندازی برنامه تفکیک و هرکدام معیار پذیرش مستقل داشته باشند. | OPS-001 در برابر OPS-003؛ runbook به‌تنهایی restore واقعی را اثبات نمی‌کند. |
+| SC-CRASH-07 — secret protection | crash dump، log، backup و artifact بازیابی secret یا رمز MT5 را افشا نکنند. | SEC-001؛ مکمل آزمون سراسری no-secrets. |
+| SC-CRASH-08 — evidence record | زمان crash، نسخه برنامه/schema، آخرین transaction/checkpoint، command و نتیجه recovery ثبت شوند. | OPS1-C05 و معیار شواهد Register. |
+
+#### A.5.16.10. `tests/scenarios/test_broker_dst_change.py` — TF-001 / DATA-001 / DEL-G09
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت |
+|---|---|---|
+| SC-DST-01 — UTC canonical storage | timestamp canonical با timezone صریح/UTC ذخیره شود؛ ساعت محلی بروکر یا میزبان بی‌ردپا جایگزین نشود. | DATA-001 و DEL-G09. |
+| SC-DST-02 — broker clock vs host clock | زمان بازار/بروکر، زمان دریافت و ساعت سیستم از هم تفکیک شوند؛ offset از host timezone حدس زده نشود. | TF-001/DATA-001؛ منبع ساعت بروکر و کیفیت آن باید ثبت شود. |
+| SC-DST-03 — DST transition boundaries | قبل/بعد تغییر DST، ساعت تکراری یا ناموجود و تغییر offset با fixture مرزی آزموده شود. | سیاست DST و session calendar هنوز نیازمند شواهد/تصمیم است؛ timezone library به‌تنهایی معنای ساعت بروکر را ثابت نمی‌کند. |
+| SC-DST-04 — timeframe/bar identity | timestamp کندل و مرز timeframe در تغییر offset به کندل اشتباه/تکراری نگاشت نشود. | TF-001 و DATA-001؛ semantics bar timestamp باید واحد باشد. |
+| SC-DST-05 — no false gap/stale | تغییر DST به‌تنهایی gap یا stale data جعلی نسازد؛ gap واقعی و بازار بسته جدا تشخیص داده شوند. | HIST-002/GAP-04 و session/calendar context. |
+| SC-DST-06 — cutoff consistency | cutoff تصمیم و no-lookahead در دو سوی DST قابل بازسازی بماند. | DEL-G09 و EVID-C04؛ event time/receive time حفظ شوند. |
+
+**مورد باز:** timezone واقعی بروکر، منبع offset، تقویم session و سیاست تغییر DST برای همه نمادها/بروکرها در این سناریو اثبات نشده‌اند. نتیجه یک تست با timezone سیستم میزبان، رفتار همه بروکرها را ثابت نمی‌کند.
+
+#### A.5.16.11. جمع‌بندی زیرساخت، Fixture و سناریوها
+
+1. **زیرساخت:** conftest درخت هدف وجود دارد، اما مالک اجرایی، fixture lifecycle، clock injection، fake/real separation و artifact policy مشخص نیست.
+2. **Fixtureهای DATA-001:** schema ماشین‌خوان، نسخه و fixture پذیرفته‌شده هنوز اثبات نشده؛ پنج نام fixture، پنج داده معتبر/مصوب را ثابت نمی‌کنند.
+3. **کیفیت سری:** gap/stale تابع HIST-002/GAP-04 است؛ validator تک‌Candle نباید مالک کیفیت کل سری یا تقویم بازار شود.
+4. **Duplicate/future:** duplicate payload، event sequence، timestamp بازار، receive time و availability/cutoff مفاهیم جدا هستند؛ یک test fixture نباید آن‌ها را ادغام کند.
+5. **سناریوهای تحلیل/سیگنال:** false breakout با BOS/CHoCH، no-trend با trend structure/regime، و late-entry با signal lifecycle مرزهای مستقل دارند؛ مالک‌های باز در A.5.12/A.5.13 تکرار نشده‌اند، بلکه cross-reference می‌شوند.
+6. **Fault scenarios:** قطع MT5، قطع Telegram و crash برنامه سه دامنه شکست جدا هستند؛ fake test رفتار API/بروکر واقعی یا قابلیت cancellation را اثبات نمی‌کند.
+7. **DST:** ساعت بروکر، ساعت سیستم، زمان بازار، receive time و UTC canonical باید مستقل ثبت شوند؛ تعمیم از یک بروکر/محیط مجاز نیست.
+8. **اجرای آزمون:** هیچ‌یک از ۱۴ مسیر این مرحله اجرا نشده‌اند؛ fixture پذیرفته‌شده، command، artifact، محیط، نتیجه، مجری و بازبین مستقل اثبات نشده‌اند.
+9. **شناسه‌ها:** CONF/FIX/SC فقط برچسب‌های محلی ممیزی‌اند؛ Test ID رسمی، GAP یا Decision ID نیستند.
+
+**وضعیت این مرحله:** ۱۴ مسیر زیرساخت/Fixture/Scenario به assertionهای پیشنهادی تفکیک شدند. DATA-001، HIST-002، TF-001، SIG-002/003/004، TG-001، OPS-001/003، BASE-003، ADV-001، ADAPT-001، DEL-G03/09/10 و GAPهای موجود تغییر نکردند. هیچ fixture پذیرفته‌شده، آستانه freshness/gap، policy DST، reconnect/cancel، retry یا recovery جدیدی تصویب نشده و هیچ آزمون اجرایی/PASS ادعا نمی‌شود.
+
 ## 4. کنترل نگهداری این دفتر
 
 1. یافته جدید فقط پس از جست‌وجوی پوشش موجود در چهار سند Frozen و قراردادهای معماری ثبت شود.
