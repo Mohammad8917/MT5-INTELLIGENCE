@@ -118,6 +118,9 @@
 
 **قاعده ضدتکرار:** درخت فعلی فقط یک validator برای رکوردهای بازار نشان می‌دهد؛ تا زمانی که نیاز به تفکیک اثبات و درخت اصلاح نشده، ohlc_validator.py و tick_validator.py جداگانه اضافه نمی‌شوند. همچنین فقط یک نامزد quality.py برای کیفیت مجموعه پیشنهاد می‌شود؛ ساخت هم‌زمان data_quality.py و history_quality.py ممنوع است.
 
+
+**سابقه نامزدهای قبلی (حفظ‌شده، اما جایگزین‌شده):** در نسخه اولیه نام‌های timeframe.py، timeframe_task.py، candle.py، ohlc_validator.py، mt5_history_adapter.py، history_quality.py، tick.py، tick_validator.py، mt5_tick_adapter.py و data_quality.py مطرح شده بودند. هیچ‌یک به‌عنوان مسیر موجود یا مجوز ایجاد فایل تأیید نشده‌اند. مسئولیت‌هایشان در ماتریس بخش ۱۳ به مسیرهای واقعی یا شکاف‌های نیازمند بازنگری درخت هدف نگاشت شده‌اند. به‌ویژه دو نام data_quality.py و history_quality.py به یک نامزد quality.py تجمیع شده‌اند تا دو evaluator موازی ایجاد نشود.
+
 نامزد adapter.py و quality.py و لایه orchestration، پیشنهاد بازنگری درخت هدف هستند؛ نه فایل موجود و نه تصمیم Approved. اگر بررسی فنی نشان دهد یک فایل موجود مسئولیت را کامل پوشش می‌دهد، همان مسیر حفظ می‌شود و فایل موازی ایجاد نمی‌شود.
 
 ## 14. موارد باز مرتبط با Timeframe و Candle
