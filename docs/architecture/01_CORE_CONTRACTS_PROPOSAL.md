@@ -202,6 +202,7 @@
 | Series DataQuality | مسیر مستقل در درخت فعلی ندارد؛ نامزد بررسی: mt5/market_data/quality.py | یک evaluator برای کیفیت سری Candle/Tick و یک مدل خروجی canonical | history_quality.py و data_quality.py موازی ساخته نشوند؛ منوط به DATA-001/HIST-002 |
 | SymbolTimeframeTask / Orchestrator | درخت فعلی لایه application/orchestration صریح ندارد | مالکیت منطقی Task از TF-001 و قرارداد بخش ۲۵؛ محل فنی باز | task scheduling داخل engine یا adapter پنهان نشود؛ افزودن application layer نیازمند بازنگری درخت است |
 | موتورهای تحلیل تخصصی | analysis/swings، structure، levels، trendlines، liquidity، order_blocks، fair_value_gaps، momentum، regime | هر موتور فقط الگوریتم تخصصی خودش | import مستقیم MT5، Telegram، storage، chart یا IPC ممنوع |
+| Security and data classification | SEC-001 و قرارداد امنیت | SEC-001 تنها مالک policy secret/classification/redaction/access است؛ همه کانال‌ها مصرف‌کننده‌اند | Core بخش ۳ و قرارداد امنیت تخصصی |
 | Evidence identity/graph/provenance | analysis/evidence/registry.py، graph.py، provenance.py | زیرسامانه شواهد؛ مرز دقیق هر فایل باید با BASE-008 تثبیت شود | registry دوم در ADAPT/Orchestrator/Signal ساخته نشود |
 | Signal engine | signals/entry_paths.py، scoring.py، late_entry.py، validation.py، engine.py، lifecycle.py، decision_trace.py | تقسیم مالکیت فقط طبق SIG-001..004 و قرارداد سیگنال | یک فیلد/status یا محاسبه قیمت نباید در دو موتور مالک داشته باشد |
 | Chart consumer | chart/adapter.py، object_ids.py، layers.py | نمایش خروجی canonical و مدیریت objectها | تحلیل یا محاسبه سیگنال را تکرار نکند |
