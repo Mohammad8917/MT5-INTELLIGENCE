@@ -425,6 +425,74 @@ SIG-003 و SIG-004 همچنان OPEN هستند. همه آستانه‌ها، ف
 
 **محدودیت شمارش:** این جدول همه ۵۲ مسیر را فهرست نمی‌کند؛ فقط مسیرهای مرتبط با یافته‌های A.5 را نشان می‌دهد. تکمیل crosswalk دقیق ۵۲ مسیر به Requirement ID، Decision ID، assertion و owner همچنان شرط بازبودن TST-A01 است. هیچ آزمون یا GAP جدیدی با این جدول ایجاد نشده است.
 
+
+### A.5.9. فهرست کامل ۵۲ مسیر آزمون/Fixture و وضعیت ردیابی
+
+**مبنای شمارش:** درخت هدف PROJECT_SPECIFICATION، بخش Target Tree، خطوط ۳۸۲ تا ۴۴۵ در نسخه مبنای این بازبینی. شمارش شامل ۴۴ فایل آزمون، ۵ فایل Fixture و یک فایل زیرساخت آزمون `conftest.py` است؛ بنابراین «۵۲ آزمون اجرایی» تعبیر درستی نیست. همه مسیرهای زیر در Target Tree تعریف شده‌اند، اما درخت هدف وجود فایل یا اجرای آزمون را اثبات نمی‌کند.
+
+| # | مسیر دقیق Target Tree | ردیابی دامنه‌ای/شناسه نامزد | وضعیت assertion و مالکیت |
+|---:|---|---|---|
+| 1 | `tests/conftest.py` | زیرساخت مشترک آزمون | مالک فنی/مجری و fixture policy مشخص نشده؛ مسیر زیرساختی است، نه آزمون پذیرش مستقل. |
+| 2 | `tests/fixtures/candles_valid.json` | DATA-001؛ HIST-002 | Fixture مثبت نامزد؛ schema/version و انتظار canonical دقیق باید از DATA-001 بیاید؛ محتوای پذیرفته‌شده اثبات نشده است. |
+| 3 | `tests/fixtures/candles_gap.json` | HIST-002؛ GAP-04 | Fixture کیفیت سری نامزد؛ تعریف gap و بازار بسته/داده مفقود هنوز معیار نهایی مصوب ندارد. |
+| 4 | `tests/fixtures/candles_duplicate.json` | DATA-001؛ HIST-002؛ DEL-G03 | Fixture duplicate نامزد؛ برابری/تعارض payload و رفتار dedup باید صریح شود؛ مالک semantics سری و event sequence یکی فرض نشود. |
+| 5 | `tests/fixtures/candles_future.json` | DATA-001؛ DEL-G09؛ TST-A02/A59 | Fixture زمان آینده نامزد؛ clock source، cutoff و سیاست future timestamp باید assertion مستقل داشته باشند. |
+| 6 | `tests/fixtures/candles_stale.json` | HIST-002؛ GAP-04 | Fixture stale نامزد؛ threshold و مبنای freshness هنوز باز است؛ مقدار حدسی مجاز نیست. |
+| 7 | `tests/scenarios/test_false_breakout.py` | BASE-003؛ احتمالاً ADV-001 | سناریو به شکست/شکست کاذب مربوط است؛ تفکیک شکست سطح از BOS/CHoCH و شرط تأیید باید از تصمیم مالک بیاید؛ assertion دقیق در Target Tree نیست. |
+| 8 | `tests/scenarios/test_late_entry_after_spike.py` | SIG-004؛ SIG-003 | سناریوی late-entry؛ SIG-004 تشخیص/پایش و SIG-003 lifecycle/قیمت canonical را مالک است؛ نگاشت LATE_ENTRY به outcome هنوز باز است. |
+| 9 | `tests/scenarios/test_w1_h4_conflict.py` | SIG-002؛ TF-001 | سناریوی تعارض W1/H4؛ ماتریس و threshold از SIG-002/TF-001 می‌آید؛ نام فایل معیار تعارض را تعیین نمی‌کند. |
+| 10 | `tests/scenarios/test_no_trend_market.py` | BASE-001؛ ADAPT-001 | نامزد آزمون ساختار/رژیم نامشخص؛ مالک دقیق طبقه‌بندی trend در برابر regime detector/selector و assertion آن هنوز روشن نیست. |
+| 11 | `tests/scenarios/test_mt5_disconnect_mid_analysis.py` | Runtime Session؛ GAP-14؛ DEL-G03 | سناریوی قطع Session در Task فعال؛ باید Session invalidation، Task outcome، late response و cancellation جدا آزموده شوند؛ رفتار API واقعی اثبات نشده است. |
+| 12 | `tests/scenarios/test_telegram_disconnect_mid_send.py` | Telegram Contract؛ OPS-001 در صورت persistence | سناریوی قطع هنگام ارسال؛ delivery state، UNKNOWN، retry و reconciliation باید تفکیک شوند؛ فقط مالکیت دامنه Telegram قابل استنباط است. |
+| 13 | `tests/scenarios/test_restart_after_crash.py` | OPS-001؛ OPS-003؛ DEL-G10 | سناریوی restart/recovery؛ مرز persistence و installation/recovery باید تفکیک شود؛ تضمین بازیابی از نام فایل ثابت نمی‌شود. |
+| 14 | `tests/scenarios/test_broker_dst_change.py` | TF-001؛ DATA-001؛ DEL-G09 | سناریوی DST بروکر؛ منبع زمان، تبدیل UTC و مرز session باید مستقل و با clock evidence آزموده شوند. |
+| 15 | `tests/test_no_orders.py` | Specification read-only؛ مرز MT5 Client/Session | آزمون ممنوعیت سفارش نامزد؛ مالک فنی enforcement و روش اثبات نبود مسیر order_send در کد هنوز مشخص نشده؛ تست صرفاً mock کافی برای اثبات نبود مسیر واقعی نیست. |
+| 16 | `tests/test_no_secrets.py` | SEC-001؛ Security Contract | آزمون عدم افشای secret نامزد؛ پوشش log، exception، artifacts، process access و تاریخچه Git باید جداگانه تعریف شود؛ یک تست نام‌گذاری‌شده SEC-001 را نمی‌بندد. |
+| 17 | `tests/test_single_time_source.py` | DEL-G09؛ DATA-001؛ Core Time Contract | آزمون منبع یگانه زمان نامزد؛ source timestamp، receive time، event time و processing time نباید ادغام شوند؛ مالک هر clock باید مشخص شود. |
+| 18 | `tests/mt5/test_connection.py` | Runtime Session؛ SYM-001 | اتصال/قطع MT5؛ Session Owner نامزد `mt5/connection/client.py` است؛ initialize/shutdown، reconnect و واقعی/مصنوعی بودن آزمون باید تفکیک شود. |
+| 19 | `tests/mt5/test_symbol_discovery.py` | SYM-001؛ GAP-01 | کشف نماد؛ mapping broker-scoped، collision، unknown symbol و Market Watch باید assertion داشته باشند؛ فایل آزمون به‌تنهایی mapping policy را اثبات نمی‌کند. |
+| 20 | `tests/mt5/test_timeutil.py` | TF-001؛ DEL-G09 | تبدیل زمان؛ timezone/DST و منبع زمان باید از clock سیستم جدا شوند؛ fixture و clock injection مشخص نشده است. |
+| 21 | `tests/mt5/test_candles_validator.py` | DATA-001؛ HIST-002؛ GAP-04 | اعتبارسنجی رکورد Candle؛ نباید به‌جای evaluator کل سری، freshness/gap/sufficiency را مالک شود؛ مرز record/series باید حفظ شود. |
+| 22 | `tests/analysis/test_pivots.py` | BASE-001 | آزمون pivot/swing؛ تأیید سمت راست، وضعیت موقت/تأییدشده و cutoff باید assertion شوند؛ پارامترها در تصمیم مالک‌اند. |
+| 23 | `tests/analysis/test_structure.py` | BASE-001؛ ADV-001؛ احتمالاً ساختار Trend | مسیر ترکیبی؛ مالک HH/HL/LH/LL و روند در برابر pivot و BOS/CHoCH هنوز دقیق و یکتا نشده است؛ خطر هم‌پوشانی، نه تعارض اثبات‌شده. |
+| 24 | `tests/analysis/test_clustering_touches.py` | BASE-002؛ BASE-005 | دو مسئولیت در یک نام آزمون؛ assertions cluster/zone و لمس مستقل باید تفکیک و به مالک جدا نگاشت شوند. |
+| 25 | `tests/analysis/test_zones_breakouts.py` | BASE-002؛ BASE-003 | مسیر ترکیبی zone و breakout؛ آزمون باید مرز تولید zone و تشخیص شکست را جدا کند. |
+| 26 | `tests/analysis/test_reference_levels.py` | BASE-008 | سطوح مرجع و evidence family؛ فرمول/پارامترها و جلوگیری از دوباره‌شماری فقط با تصمیم BASE-008 پذیرفته می‌شوند. |
+| 27 | `tests/analysis/test_trendlines.py` | BASE-006؛ BASE-007 | trendline/channel باید assertionهای مستقل داشته باشند؛ یک مسیر آزمون مشترک، مالکیت الگوریتم را ادغام نمی‌کند. |
+| 28 | `tests/analysis/test_liquidity.py` | ADV-002؛ BASE-008 | sweep و equal-level/liquidity level یک قابلیت واحد فرض نشوند؛ مالک equal-level path و تفکیک آن از sweep هنوز روشن نیست. |
+| 29 | `tests/analysis/test_order_blocks_fvg.py` | ADV-003؛ ADV-004 | مسیر ترکیبی OB/FVG؛ هر الگوریتم باید fixture، assertion و مالک مستقل داشته باشد. |
+| 30 | `tests/analysis/test_multi_timeframe.py` | SIG-002؛ ADAPT-001؛ TF-001 | چندتایم‌فریم می‌تواند alignment ساختاری، conflict matrix یا انتخاب ابزار را بسنجد؛ assertion و مرز این سه در مسیر فعلی یکتا نشده است. |
+| 31 | `tests/analysis/test_regime_selector.py` | ADAPT-001 | نام فایل selector را نشان می‌دهد، نه detector؛ تفکیک تشخیص regime از انتخاب ابزار و مالک هر خروجی باید روشن شود. |
+| 32 | `tests/analysis/test_evidence_graph.py` | BASE-008؛ Evidence Contract؛ DEL-G03/09 | گراف، identity/family و provenance باید از event sequence و timestamp تفکیک شوند؛ چرخه عمر canonical evidence هنوز باز است. |
+| 33 | `tests/analysis/test_no_lookahead.py` | BASE-001 و همه موتورهای مصرف‌کننده زمان؛ DEL-G09 | آزمون عمومی no-lookahead نامزد؛ cutoff، کندل بسته و داده دیررس باید به assertions مشخص هر موتور وصل شوند. |
+| 34 | `tests/signals/test_engine.py` | SIG-003؛ SIG-001 | ساخت رکورد canonical سیگنال و مصرف امتیاز؛ محاسبه score و Entry/SL/TP باید در assertions و مالکیت جدا بمانند. |
+| 35 | `tests/signals/test_validation.py` | SIG-002؛ SIG-003 | Matrix هر دو تصمیم این مسیر را ذکر می‌کند؛ مرز validation تعارض تایم‌فریم در برابر اعتبارسنجی سیگنال هنوز به‌صورت assertion/تابع تفکیک نشده است. |
+| 36 | `tests/signals/test_late_entry.py` | SIG-004؛ SIG-003 | تشخیص late-entry متعلق به SIG-004؛ انتقال lifecycle متعلق به SIG-003؛ نگاشت LATE_ENTRY هنوز باز است. |
+| 37 | `tests/signals/test_lifecycle.py` | SIG-003 | آزمون transitionهای lifecycle؛ جدول کامل انتقال، terminal state و idempotency باید از تصمیم رسمی بیاید. |
+| 38 | `tests/signals/test_decision_trace.py` | SIG-003؛ BASE-008؛ Evidence Contract؛ DEL-G03 | trace تصمیم سیگنال نباید گراف شواهد یا event sequence موازی بسازد؛ relation و schema دقیق هنوز کامل نیست. |
+| 39 | `tests/chart/test_object_ids.py` | CHART-001؛ DEL-G05؛ GAP-09 | identity/dedup اشیای تحت مالکیت برنامه؛ preservation اشیای دستی و reconciliation پس از reconnect باید assertions مستقل باشند. |
+| 40 | `tests/telegram/test_formatter.py` | Telegram Contract؛ SIG-003 به‌عنوان producer | قالب‌بندی فقط نمایش payload canonical است؛ نباید سیگنال/قیمت/status را محاسبه یا تغییر دهد؛ assertion دقیق ثبت نشده است. |
+| 41 | `tests/telegram/test_outbox.py` | Telegram Contract؛ OPS-001 در صورت outbox پایدار | مالکیت delivery/outbox و persistence باید جدا شود؛ idempotency و delivery state باید صریح باشند. |
+| 42 | `tests/telegram/test_retry_unknown.py` | Telegram Contract؛ OPS-001؛ DEL-G03 | retry و UNKNOWN؛ attempt identity، duplicate prevention و reconciliation باید آزموده شوند؛ retry policy نهایی باز است. |
+| 43 | `tests/storage/test_repository.py` | OPS-001؛ DEL-G10 | repository/persistence؛ transaction، idempotency و canonical ID preservation باید از schema/migration جدا شوند. |
+| 44 | `tests/storage/test_integrity.py` | OPS-001؛ DEL-G10 | integrity/corruption؛ معیار تشخیص، quarantine و recovery باید صریح شود؛ نام مسیر معیار پذیرش نیست. |
+| 45 | `tests/storage/test_recovery.py` | OPS-001؛ OPS-003؛ DEL-G10 | recovery داده در برابر نصب/بازیابی برنامه تفکیک شود؛ backup/restore و crash recovery معیارهای جدا می‌خواهند. |
+| 46 | `tests/backtesting/test_costs.py` | BT-002 | spread/commission/swap/slippage؛ یک مالک هزینه و جلوگیری از کسر تکراری باید assertion شود. |
+| 47 | `tests/backtesting/test_walk_forward.py` | BT-003 | جداسازی dataset، leakage، cutoff و reproducibility؛ جزئیات باید از BT-003 بیاید. |
+| 48 | `tests/backtesting/test_metrics.py` | BT-001؛ BT-004 | محاسبه metric و کفایت نمونه دو assertion مجزا هستند؛ metric output نباید sample adequacy را ضمنی تأیید کند. |
+| 49 | `tests/integration/test_live_pipeline.py` | چنددامنه‌ای: Session، Market Data، Analysis، Signal، Chart/Telegram طبق pipeline | آزمون یکپارچه جایگزین آزمون واحد هر قرارداد نیست؛ مرز fake/real و assertionهای end-to-end مشخص نشده است. |
+| 50 | `tests/regression/test_tool_matrix_regression.py` | ADAPT-001؛ BASE/ADV مصرف‌شده | regression ماتریس انتخاب؛ نسخه ماتریس، fixture رژیم، ابزارهای مجاز/غیرمجاز و معیار تغییر باید ثبت شوند. |
+| 51 | `tests/property/test_pivot_no_repaint.py` | BASE-001 | property-based no-repaint؛ تولید داده آینده و invariant پیوت تأییدشده باید مشخص باشد؛ propertyها و seed/reproducibility تعریف نشده‌اند. |
+| 52 | `tests/property/test_no_lookahead_property.py` | DEL-G09؛ BASE/ADV/SIG مصرف‌کننده زمان | property-based no-lookahead؛ invariant عمومی و cutoff هر دامنه باید تفکیک شوند؛ مسیر آزمون به‌تنهایی پوشش همه موتور‌ها را اثبات نمی‌کند. |
+
+**جمع‌بندی ردیابی:**  
+1. مسیرهای ۱ تا ۵۲ اکنون به‌صورت فهرست کامل در این دفتر ثبت شده‌اند؛ این فقط inventory و تحلیل نامزد است، نه اثبات وجود/اجرا یا تأیید مالکیت.  
+2. مسیرهای ترکیبی و دارای چند مصرف‌کننده (به‌ویژه ۲۳ تا ۳۰، ۳۴ تا ۳۸ و ۴۹) نیازمند شکستن assertionها به واحدهای قابل ردیابی‌اند؛ یک فایل آزمون می‌تواند چند الزام را بسنجد، اما هر assertion باید مالک یکتا داشته باشد.  
+3. برای همه مسیرها، متن Target Tree به‌تنهایی assertion، fixture پذیرفته‌شده، مجری، بازبین، command، نتیجه و artifact اجرا را تعیین نمی‌کند. این فیلدها باید پیش از ادعای پوشش، از قرارداد مالک و شواهد اجرای واقعی تکمیل شوند.  
+4. مسیرهای ۱۵ تا ۱۷ آزمون‌های سراسری امنیت/محدوده/زمان‌اند و در قراردادهای دامنه‌ای پراکنده نباید مالک موازی بسازند؛ مرجع هر قاعده باید به سند/تصمیم مالک ارجاع دهد.  
+5. نبود مسیر اختصاصی برای Guard، Orchestrator، History Adapter، Calendar و IPC/MQL5 همچنان در GAPهای موجود و TST-Axxهای مرتبط پیگیری می‌شود؛ این جدول GAP جدیدی ایجاد نمی‌کند.  
+6. این جدول هیچ Decision ID، GAP، assertion مصوب، fixture پذیرفته‌شده یا مجوز پیاده‌سازی/اجرای واقعی ایجاد نمی‌کند. TST-A01 تا زمان تکمیل mapping رسمی requirement→assertion→owner→evidence باز می‌ماند.
+
 ## 4. کنترل نگهداری این دفتر
 
 1. یافته جدید فقط پس از جست‌وجوی پوشش موجود در چهار سند Frozen و قراردادهای معماری ثبت شود.
