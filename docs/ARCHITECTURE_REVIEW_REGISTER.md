@@ -779,6 +779,98 @@ SIG-003 و SIG-004 همچنان OPEN هستند. همه آستانه‌ها، ف
 
 **وضعیت این مرحله:** ۱۲ مسیر تحلیل به assertionهای پیشنهادی تفکیک شدند؛ هیچ‌یک اجرا یا PASS نشده‌اند. شناسه‌های PIV/STR/CLU/ZB/REF/TL/LIQ/OB-FVG/MTF/REG/EGR/NLA صرفاً برچسب ممیزی‌اند. BASE/ADV/ADAPT/SIG و GAP/DEL وضعیت رسمی خود را از اسناد مالک می‌گیرند و در این بخش تغییر نمی‌کنند. هیچ فایل هدف، مالک رسمی، الگوریتم، threshold یا GAP جدیدی تصویب/ایجاد نشده است.
 
+
+### A.5.13. تفکیک assertionهای موتور سیگنال و چرخه عمر (مرحله چهارم)
+
+**دامنه:** مسیرهای ۳۴ تا ۳۸ جدول A.5.9؛ پنج مسیر زیر:
+`tests/signals/test_engine.py`، `test_validation.py`، `test_late_entry.py`، `test_lifecycle.py` و `test_decision_trace.py`.
+
+**مراجع تطبیق:** PROJECT_SPECIFICATION بخش ۴ و فیلدها/چرخه عمر؛ Decision Register ردیف‌های SIG-001 تا SIG-004؛ قرارداد Signal، بندهای SIG-C01 تا SIG-C08؛ Matrix ردیف‌های SIG-001..004 و S3S4-G03 تا S3S4-G08؛ Evidence Contract، بندهای EVID-C03 تا EVID-C05؛ و Runtime §25.9. این بخش assertionهای پیشنهادی ممیزی است، نه تعریف دوباره قرارداد یا تصمیم.
+
+**قاعده مشترک:** SIG-001 امتیاز کیفیت، SIG-002 تعارض تایم‌فریم، SIG-003 رکورد canonical سیگنال/قیمت‌ها/lifecycle و SIG-004 پایش setup/زمان‌بندی/late-entry را مالک مفهومی دارند. این تفکیک، هنوز نگاشت نهایی هر مسئولیت به فایل اجرایی را اثبات نمی‌کند. هیچ وزن، threshold، قیمت، transition یا enum جدیدی در این دفتر تعیین نمی‌شود.
+
+#### A.5.13.1. `tests/signals/test_engine.py` — SIG-003 با ورودی SIG-001
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت و شواهد |
+|---|---|---|
+| SIGENG-01 — canonical signal construction | خروجی موتور یک رکورد canonical با هویت/نسخه و context قابل ردیابی بسازد؛ ورودی ناقص یا نامعتبر بی‌صدا تکمیل نشود. | SIG-003 مالک رکورد canonical؛ schema و فیلدهای قطعی از DATA-001 و Specification می‌آیند. |
+| SIGENG-02 — score consumption boundary | امتیاز/ویژگی‌های کیفیت از خروجی SIG-001 مصرف شوند؛ موتور ساخت سیگنال امتیاز را با فرمول موازی بازتولید نکند. | SIG-001 مالک scoring؛ SIG-003 مصرف‌کننده آن است. وزن و معیار کیفیت هنوز تابع تصمیم SIG-001 است. |
+| SIGENG-03 — price ownership | Entry/Entry Zone، SL، TP و R:R فقط طبق قواعد مالک SIG-003 تولید و به یک symbol/broker/timeframe/context معتبر متصل شوند. | SIG-C02/C05؛ Chart، Telegram و SIG-004 حق محاسبه مجدد قیمت canonical را ندارند. |
+| SIGENG-04 — evidence reference preservation | ارجاع evidenceهای ورودی بدون تغییر identity/family/parent در رکورد سیگنال حفظ شود؛ فقدان provenance آشکار بماند. | SIG-C03 و EVID-C03/C05؛ signal_id با evidence_id/evidence_family_id یکی نیست. |
+| SIGENG-05 — no implicit confirmation | وجود score، WATCH، PREPARING یا TOUCH_ENTRY_ZONE به‌تنهایی CONFIRMED یا مجوز ورود نسازد. | SIG-C04/C08 و Specification §4؛ شروط تأیید فقط از تصمیم رسمی می‌آیند. |
+| SIGENG-06 — deterministic and temporal replay | ورودی، cutoff، نسخه موتور و پارامتر ثابت، خروجی قابل بازتولید بدهند و داده بعد از cutoff مصرف نشود. | DEL-G09، DATA-001 و Evidence provenance؛ آزمون اختصاصی no-lookahead مسیرهای تحلیل مکمل است. |
+
+**مورد باز:** A.5.9 برای این مسیر SIG-003 و SIG-001 را نامزد می‌کند؛ قرارداد Signal مالکیت مفهومی را تفکیک می‌کند، اما نگاشت دقیق engine.py به سازنده رکورد، محل مصرف score و مرز orchestration هنوز به‌صورت فایل/تابع نهایی تثبیت نشده است. این موضوع نباید با ایجاد engine یا scoring موازی حل شود.
+
+#### A.5.13.2. `tests/signals/test_validation.py` — SIG-002 در برابر SIG-003
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت و شواهد |
+|---|---|---|
+| SIGVAL-01 — timeframe conflict validation | ترکیب تایم‌فریم‌ها فقط با ماتریس نسخه‌دار SIG-002 ارزیابی شود؛ ترکیب ناشناخته/داده ناقص نتیجه حدسی نگیرد. | SIG-002 مالک تصمیم تعارض؛ TF-001 مالک هویت/مجموعه timeframe. |
+| SIGVAL-02 — structural alignment input | داده alignment از خروجی canonical و context صحیح بیاید؛ alignment ساختاری به‌تنهایی به‌عنوان تصمیم conflict نهایی تفسیر نشود. | مرز analysis/multi_timeframe/alignment.py و SIG-002 در Matrix/GAP-07 باز است. |
+| SIGVAL-03 — signal record validity | اعتبار فیلدها، قیمت‌ها، روابط Entry/SL/TP و شناسه رکورد طبق SIG-003/DATA-001 بررسی شود؛ validation تعارض تایم‌فریم جایگزین این بررسی نشود. | SIG-003 مالک اعتبار رکورد canonical؛ schema از DATA-001. |
+| SIGVAL-04 — domain-specific failure | خطای conflict، خطای schema/price و ناکافی‌بودن داده به‌صورت علت‌های متمایز و قابل ردیابی گزارش شوند. | دامنه status از Core و قراردادهای داده؛ این دفتر enum یا taxonomy جدید نمی‌سازد. |
+| SIGVAL-05 — no status promotion | validator نتواند داده ناکافی، خروجی نامعتبر یا وضعیت پیش‌تأیید را به CONFIRMED ارتقا دهد. | SIG-C04 و مالک lifecycle در SIG-003. |
+| SIGVAL-06 — independent assertions | شکست assertionهای SIG-002 نباید با PASS اعتبارسنجی SIG-003 پوشانده شود و بالعکس. | یک فایل test مشترک، دو مالک تصمیم را ادغام نمی‌کند. |
+
+**مورد باز:** Matrix هر دو SIG-002 و SIG-003 را به `signals/validation.py` مرتبط می‌کند. این هم‌پوشانی فعلاً «ابهام مرز/نگاشت» است، نه اثبات duplicate implementation. باید مشخص شود کدام validation مربوط به conflict matrix و کدام مربوط به canonical signal است؛ ایجاد validator دوم پیش از این تعیین، خطر مالکیت موازی دارد.
+
+#### A.5.13.3. `tests/signals/test_late_entry.py` — SIG-004 مصرف‌کننده SIG-003
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت و شواهد |
+|---|---|---|
+| LATE-01 — setup observation | زمان/قیمت اولین مشاهده معتبر setup، مسیر ورود منتخب و context قابل ردیابی ثبت شود. | پایش setup در SIG-004؛ مسیر انتخاب ابزار/entry path در ADAPT-001 طبق S3S4-G05، نه ماتریس موازی در SIG-004. |
+| LATE-02 — late-entry measurement | فاصله تا Entry، حرکت طی‌شده و فضای سود باقی‌مانده فقط با داده قابل دسترس تا cutoff ارزیابی شوند. | SIG-004؛ فرمول‌ها و آستانه‌های عددی هنوز در SIG-004 بازند و نباید در آزمون حدس زده شوند. |
+| LATE-03 — consume canonical prices | SIG-004 قیمت‌های Entry/Zone و R:R را از خروجی canonical SIG-003 مصرف کند و دوباره محاسبه نکند. | SIG-C02/C03/C05؛ مالک قیمت فقط SIG-003. |
+| LATE-04 — pre-confirmation events | WATCH، PREPARING و TOUCH_ENTRY_ZONE به‌عنوان رویداد/وضعیت پایش غیرقطعی باقی بمانند و signal_id یا CONFIRMED را به‌تنهایی ایجاد نکنند. | SIG-C04؛ ایجاد هویت سیگنال و lifecycle متعلق به SIG-003 است. |
+| LATE-05 — LATE_ENTRY mapping remains explicit | LATE_ENTRY تا تصویب نگاشت رسمی به EXPIRED، INVALIDATED یا CANCELLED تبدیل نشود؛ علت و شواهد late-entry حفظ شود. | SIG-C04 و S3S4-G04/G06؛ نگاشت رسمی هنوز باز است. |
+| LATE-06 — no chase / no future data | setup ازدست‌رفته به ورود تعقیبی تبدیل نشود؛ کندل باز، pivot تأییدنشده یا داده آینده مبنای تشخیص نباشد. | SIG-004 و DEL-G09؛ معیار عددی رد فقط از تصمیم مالک می‌آید. |
+| LATE-07 — idempotent observation | replay یا تکرار مشاهده یک setup، رخداد مستقل جعلی یا هشدار تکراری بدون هویت/علت جدید نسازد. | event identity و dedup باید با DATA-001 و قرارداد Telegram/Signal هماهنگ شود؛ semantics نهایی هنوز باز است. |
+
+**موارد باز:** SIG-004 تصمیم کیفی روند‌محور/M15 را ثبت کرده، اما آستانه‌های عددی حرکت طی‌شده، فضای سود و حداقل R:R باز هستند. همچنین LATE_ENTRY از نظر وضعیت/رویداد و انتقال به SIG-003 هنوز نگاشت رسمی کامل ندارد. این بخش نباید از نام فایل یا متن سناریو برای تکمیل خودکار این موارد استفاده کند.
+
+#### A.5.13.4. `tests/signals/test_lifecycle.py` — مالک SIG-003
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت و شواهد |
+|---|---|---|
+| LIFE-01 — approved transition table | هر انتقال فقط در صورت وجود در جدول انتقال مصوب SIG-003 مجاز باشد؛ انتقال تعریف‌نشده رد/آشکار شود. | جدول کامل transitionها و terminal stateها در اسناد فعلی به‌صورت نهایی تثبیت نشده؛ این دفتر transition جدید نمی‌سازد. |
+| LIFE-02 — state/event separation | WATCH، PREPARING، TOUCH_ENTRY_ZONE و LATE_ENTRY بدون نگاشت مصوب به lifecycle terminal تبدیل نشوند. | SIG-C04؛ SIG-004 علت/شواهد پایش را می‌دهد، SIG-003 تنها مالک انتقال lifecycle است. |
+| LIFE-03 — idempotent transition | تکرار همان رخداد/درخواست، transition یا اثر جانبی تکراری تولید نکند. | identity و ordering تابع DATA-001/DEL-G03؛ دامنه idempotency و کلید یکتا باید رسمی شود. |
+| LIFE-04 — terminal-state behavior | پس از terminal state، رخداد دیررس یا تکراری نتواند lifecycle را بی‌قاعده بازگشایی/تغییر دهد. | terminal state و استثناهای revision هنوز نیازمند تصمیم SIG-003 هستند؛ انتظار دقیق از جدول مصوب استخراج می‌شود. |
+| LIFE-05 — late/out-of-order event | رخدادهای دیررس/خارج از ترتیب با event time، receive time و sequence متمایز بررسی شوند؛ ترتیب دریافت به‌جای ترتیب معنایی فرض نشود. | DEL-G03/DEL-G09 و DATA-001؛ lifecycle مالک clock یا event sequence نیست. |
+| LIFE-06 — price and outcome separation | تغییر/نمایش قیمت در Chart یا Telegram، lifecycle و outcome canonical را تغییر ندهد. | SIG-C05 و قراردادهای Chart/Telegram؛ مصرف‌کنندگان فقط نمایش/تحویل دارند. |
+| LIFE-07 — restart/replay consistency | بازیابی و replay همان canonical signal/event identity را حفظ کنند و سیگنال تکراری نسازند. | persistence و identity تابع DATA-001/OPS-001 و DEL-G10؛ test lifecycle به‌تنهایی بازیابی پایدار را اثبات نمی‌کند. |
+
+**محدودیت پذیرش:** تا وقتی جدول transition، terminal stateها، event identity، ordering و idempotency رسمی نشده‌اند، این موارد فقط طرح آزمون‌اند. اجرای تست با جدول موقت یا فرضی، مدرک پذیرش SIG-003 محسوب نمی‌شود.
+
+#### A.5.13.5. `tests/signals/test_decision_trace.py` — مرز SIG-003 و Evidence
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت و شواهد |
+|---|---|---|
+| TRACE-01 — signal-to-evidence references | trace تصمیم، signal_id را به evidence referenceهای مصرف‌شده متصل کند؛ دو namespace شناسه با هم جایگزین نشوند. | SIG-003 مالک signal_id؛ BASE-008/Evidence مالک evidence_id/family/parent. |
+| TRACE-02 — trace provenance completeness | ورودی‌های مؤثر، منبع/زمان/cutoff، نسخه موتور و خروجی‌های مصرف‌شده برای بازسازی تصمیم قابل ردیابی باشند. | EVID-C03/C04 و DATA-001؛ trace نباید provenance موازی با معنای متفاوت تعریف کند. |
+| TRACE-03 — decision-stage attribution | سهم/خروجی scoring، timeframe conflict، canonical price/lifecycle و late-entry به مرحله و مالک مربوط قابل انتساب باشد. | SIG-001..004؛ trace گزارش/اتصال است، نه موتور محاسبه یا selector دوم. |
+| TRACE-04 — immutable evidence identity | trace و مصرف‌کنندگان بعدی نتوانند evidence_id/family/parent را بسازند، بازنویسی یا حذف خاموش کنند. | EVID-C05؛ Registry/Graph/Provenance مالکیت نهایی‌شان هنوز Approved نشده است. |
+| TRACE-05 — replay and revision linkage | با اصلاح history یا replay، نسخه/رابطه trace قبلی و جدید قابل تشخیص باشد؛ تصمیم تاریخی بی‌صدا به‌روز جلوه نکند. | EVID-C04/C06، DEL-G03/DEL-G09 و DATA-001؛ سیاست revision/snapshot هنوز باز است. |
+| TRACE-06 — consumer boundary | Chart، Telegram، IPC و Persistence همان trace/reference canonical را منتقل یا نگهداری کنند و trace مستقل/شناسه جعلی نسازند. | EVID-C05 و قراردادهای مصرف‌کننده؛ این مسیر آزمون واحد، آزمون end-to-end همه مصرف‌کنندگان نیست. |
+| TRACE-07 — missing/partial trace | provenance یا reference مفقود/ناقص آشکار شود و به‌عنوان trace کامل یا تصمیم موفق گزارش نشود. | Core status و Evidence؛ تبدیل وضعیت یا fallback حدسی ممنوع است. |
+
+**مورد باز:** `signals/decision_trace.py` در Target Tree و `tests/signals/test_decision_trace.py` حضور دارند، اما قرارداد Signal فقط نام فایل را در فهرست نامزدها می‌آورد و مالکیت دقیق schema، API، lifecycle و رابطه آن با Evidence Contract را تعیین نمی‌کند. باید ابتدا روشن شود این فایل صرفاً trace اتصال‌دهنده به evidence canonical است یا مسئولیت دیگری دارد؛ نباید Graph/Provenance دوم یا شناسه‌های موازی ایجاد کند.
+
+#### A.5.13.6. جمع‌بندی یافته‌ها و معیار تکمیل این مرحله
+
+1. **مالکیت مفهومی:** SIG-001 تا SIG-004 در SIG-C02 تفکیک شده‌اند؛ این بخش مالکیت رسمی جدیدی ایجاد نمی‌کند.
+2. **نگاشت فایل:** نگاشت دقیق `signals/engine.py`، `validation.py`، `lifecycle.py`، `late_entry.py` و `decision_trace.py` به مسئولیت‌های داخلی هنوز به اندازه‌ای دقیق نیست که از روی نام فایل، مالک تابع/فیلد/transition را قطعی اعلام کنیم.
+3. **Validation overlap:** اشتراک `signals/validation.py` بین SIG-002 و SIG-003 ابهام مرزی است؛ duplicate implementation اثبات نشده و باید assertionها/مسئولیت‌ها تفکیک شوند.
+4. **Entry path selection:** ADAPT-001 مالک ماتریس انتخاب مسیر طبق S3S4-G05 است؛ SIG-004 مصرف‌کننده پایش/زمان‌بندی است. این دو نباید ماتریس انتخاب موازی بسازند.
+5. **Late entry:** نگاشت LATE_ENTRY به lifecycle/outcome باز است؛ WATCH/PREPARING/TOUCH نیز به‌تنهایی CONFIRMED یا signal_id ایجاد نمی‌کنند.
+6. **Lifecycle:** بدون جدول انتقال و terminal state مصوب، PASS برای transitionهای فرضی قابل قبول نیست.
+7. **Decision trace:** رابطه trace با Evidence باید از نظر شناسه، provenance، revision و consumer immutability صریح شود؛ گراف یا registry موازی ممنوع است.
+8. **آزمون و شواهد:** هیچ‌یک از پنج مسیر در این ممیزی اجرا نشده‌اند؛ fixture، command، نسخه کد، artifact، نتیجه، مجری و بازبین مستقل هنوز ارائه/اثبات نشده‌اند.
+9. **شناسه‌ها:** SIGENG/SIGVAL/LATE/LIFE/TRACE فقط برچسب‌های محلی ممیزی هستند؛ Decision ID، GAP، Test ID رسمی یا مجوز پیاده‌سازی نیستند.
+
+**وضعیت این مرحله:** پنج مسیر سیگنال به assertionهای پیشنهادی تفکیک شدند. تصمیم‌های SIG-001..004، GAP-07 و S3S4-G03..G08 هیچ تغییری نکردند؛ هیچ فایل هدف یا تست اجرایی ایجاد/اجرا نشد؛ هیچ مالک رسمی، enum، فرمول، threshold یا transition جدید تصویب نشد. برای ادعای پوشش، هر assertion باید به requirement/decision، مالک یکتا، fixture، سناریوی خطا، command، artifact، نتیجه و بازبین مستقل متصل شود.
+
 ## 4. کنترل نگهداری این دفتر
 
 1. یافته جدید فقط پس از جست‌وجوی پوشش موجود در چهار سند Frozen و قراردادهای معماری ثبت شود.
