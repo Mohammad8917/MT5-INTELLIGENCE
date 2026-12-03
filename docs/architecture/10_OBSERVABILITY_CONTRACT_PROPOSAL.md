@@ -2,7 +2,7 @@
 
 **مالکیت سند:** پایش عملیاتی بلندمدت طبق OPS-002؛ نه مالکیت اتصال اولیه MT5 در Phase 1.
 
-## 1. مراجع و مرز
+## OPS2-C01 — مراجع و مرز
 - PROJECT_SPECIFICATION بخش ۹: پایش سلامت.
 - OPS-002: اجرای دائمی، restart و observability در Phase 7–8.
 - Session lifecycle بخش ۲۴: مالک تشخیص و وضعیت اتصال MT5.
@@ -10,17 +10,17 @@
 
 اتصال اولیه، heartbeat و reconnect پایه در Phase 1 از Specification و Roadmap پیروی می‌کنند؛ OPS-002 نباید موعد آن‌ها را به Phase 7–8 منتقل کند.
 
-## 2. مالکیت پیشنهادی
+## OPS2-C02 — مالکیت پیشنهادی
 - monitoring/health.py: تجمیع و ارائه سلامت سرویس از منابع مالک.
 - monitoring/heartbeat.py: انتشار/ثبت heartbeat طبق cadence مصوب.
 - monitoring/logging_setup.py: تنظیم logging و اتصال به redaction/classification.
 - Session Owner: مالک حقیقت اتصال MT5؛ monitoring فقط آن را مشاهده و گزارش می‌کند.
 - Task/Engine: مالک وضعیت تخصصی خود؛ monitoring حق بازنویسی status آن‌ها را ندارد.
 
-## 3. مرز وضعیت
+## OPS2-C03 — مرز وضعیت
 Session health، application process health، data freshness، task health، storage health و delivery health ابعاد جدا هستند. داشبورد یا health summary می‌تواند آن‌ها را جمع‌بندی کند، اما یک status واحد جایگزین مالک‌های اصلی نمی‌شود.
 
-## 4. شکاف‌ها و معیار پذیرش
+## OPS2-C04 — شکاف‌ها و معیار پذیرش
 cadence، timeout، restart policy، alert threshold، log retention، metrics، degraded mode، process crash، duplicate instance و recovery باید در OPS-002 تعیین شوند. آزمون‌ها باید عدم تبدیل failure محلی به healthy کلی و عدم تبدیل یک subsystem failure به shutdown بی‌دلیل را اثبات کنند.
 
 **وضعیت:** پیش‌نویس؛ OPS-002 باز است و مالک اتصال Phase 1 را جایگزین نمی‌کند.
