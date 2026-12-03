@@ -2,7 +2,7 @@
 
 **وضعیت: پیش‌نویس غیرمصوب — Phase 0**
 
-این فایل فهرست و درگاه ورود به بسته قراردادهای معماری است؛ محل تعریف جزئیات فنی نیست. برای جلوگیری از سند حجیم و مسئولیت‌های مخلوط، محتوای قراردادها بر اساس مرز مسئولیت تقسیم شده است. تمام متن بخش‌های قبلی ۱ تا ۲۵ به فایل‌های تخصصی منتقل شده و شماره‌گذاری سراسری آن‌ها حفظ شده است؛ هیچ بند محتوایی برای کوتاه‌کردن حذف نشده است.
+این فایل فهرست و درگاه ورود به بسته قراردادهای معماری است؛ محل تعریف جزئیات فنی نیست. متن بخش‌های سراسری ۱ تا ۲۵ از پیش‌نویس قبلی بدون حذف به سه سند تخصصی منتقل شده است. قراردادهای دامنه‌ای جدید با شناسه‌های بند یکتا و prefix حوزه تعریف می‌شوند تا شماره‌بندی تکراری بین فایل‌ها ایجاد نشود.
 
 ## 1. مرجعیت اسناد
 
@@ -19,21 +19,38 @@
 
 در صورت اختلاف، مرجع مالک همان حوزه حاکم است. اجرای مورد متأثر تا رفع تعارض از مسیر PR مستنداتی متوقف می‌شود. هیچ پیش‌نویسی بر چهار سند Frozen اولویت ندارد.
 
-## 2. تقسیم‌بندی قراردادها
+## 2. قراردادهای سراسری ۱ تا ۲۵
 
-| فایل | محدوده | بخش‌های سراسری |
+| فایل | محدوده | شناسه بخش |
 |---|---|---:|
-| [هسته، هویت و اصول مشترک](architecture/01_CORE_CONTRACTS_PROPOSAL.md) | اصول، قرارداد مادر موتور، statusها، خطا، versioning، BrokerContext، SymbolIdentity، مرز ماژول‌ها و ردیابی | ۱–۱۰ |
+| [هسته، هویت و اصول مشترک](architecture/01_CORE_CONTRACTS_PROPOSAL.md) | اصول، قرارداد مادر موتور، statusها، خطا، versioning، BrokerContext، SymbolIdentity، مرز لایه‌ها | ۱–۱۰ |
 | [داده بازار، تاریخچه و کیفیت](architecture/02_MARKET_DATA_CONTRACTS_PROPOSAL.md) | Timeframe، Candle/OHLC، Tick، DataQuality، HistoryRequest/Response و Adapter | ۱۱–۲۳ |
 | [چرخه اتصال و Orchestration](architecture/03_RUNTIME_CONTRACTS_PROPOSAL.md) | Session، مالکیت اتصال، استقلال Task، پاسخ دیررس، تحویل و تجمیع شواهد | ۲۴–۲۵ |
 
-شماره بخش‌ها در بسته سراسری باقی می‌ماند؛ شماره تکراری در فایل‌های مختلف ایجاد نمی‌شود. هر بخش جدید باید پس از آخرین شماره سراسری و فقط پس از ممیزی مالکیت/وابستگی اضافه شود.
+## 3. قراردادهای دامنه‌ای تکمیلی
 
-## 3. قواعد مالکیت و جلوگیری از هم‌پوشانی
+هر فایل فقط یک مرز حوزه را مالک است. رفتار محصول و مقدار تصمیم‌ها همچنان از Specification و Register می‌آیند.
+
+| فایل | حوزه/تصمیم‌های مرتبط | مالکیت یگانه |
+|---|---|---|
+| [Signal Contracts](architecture/04_SIGNAL_CONTRACTS_PROPOSAL.md) | SIG-001 تا SIG-004 | رابط موتور سیگنال و تفکیک scoring/conflict/price-lifecycle/timing |
+| [Backtest Contracts](architecture/05_BACKTEST_CONTRACTS_PROPOSAL.md) | BT-001 تا BT-004 | replay، cost model، split/walk-forward، metrics و sample adequacy |
+| [Chart Consumer](architecture/06_CHART_CONSUMER_CONTRACT_PROPOSAL.md) | CHART-001/002 | نمایش خروجی canonical و مالکیت اشیای چارت |
+| [Python/MQL5 IPC](architecture/07_IPC_CONTRACT_PROPOSAL.md) | IPC-001 | transport و مرز اعتماد ارتباط Phase 6 |
+| [Telegram Delivery](architecture/08_TELEGRAM_DELIVERY_CONTRACT_PROPOSAL.md) | TG-001 | قالب، outbox، ارسال و reconciliation |
+| [Persistence](architecture/09_PERSISTENCE_CONTRACT_PROPOSAL.md) | OPS-001 | ذخیره‌سازی، migration، integrity و recovery داده |
+| [Observability](architecture/10_OBSERVABILITY_CONTRACT_PROPOSAL.md) | OPS-002 | پایش عملیاتی بلندمدت؛ جدا از Session Phase 1 |
+| [Installation and Recovery](architecture/11_INSTALLATION_AND_RECOVERY_CONTRACT_PROPOSAL.md) | OPS-003 | نصب، پیکربندی امن و runbook بازیابی |
+| [Calendar Integration](architecture/12_CALENDAR_INTEGRATION_CONTRACT_PROPOSAL.md) | CAL-001 | provider، event time، freshness و unavailable boundary |
+| [Evidence Identity and Provenance](architecture/13_EVIDENCE_CONTRACT_PROPOSAL.md) | BASE-008 و مصرف‌کنندگان | هویت، family، graph و provenance شواهد |
+
+بندهای دامنه‌ای شناسه‌های یکتا مانند SIG-C01 و BT-C01 دارند؛ این شناسه‌ها شناسه رسمی Decision Register نیستند و وضعیت تصمیم را تغییر نمی‌دهند.
+
+## 4. قواعد مالکیت و جلوگیری از هم‌پوشانی
 
 1. هر مفهوم دقیقاً یک مرجع تعریف و یک مالک قراردادی دارد.
 2. مصرف‌کننده‌ها فقط به مرجع مالک ارجاع می‌دهند؛ تعریف، enum، schema یا الگوریتم را بازنویسی نمی‌کنند.
-3. مالک داده، مالک محاسبه، مالک تصمیم، مالک انتقال وضعیت و مالک نمایش/تحویل مفاهیم جدا هستند و نباید با هم ادغام شوند.
+3. مالک داده، مالک محاسبه، مالک تصمیم، مالک انتقال وضعیت و مالک نمایش/تحویل مفاهیم جدا هستند.
 4. Decision Register مالک رسمی تصمیم است؛ قرارداد معماری نمی‌تواند وضعیت OPEN را به Approved تبدیل کند.
 5. Specification مالک رفتار محصول است؛ قرارداد معماری نباید متن رفتاری آن را به شکل نسخه دوم بازنویسی کند.
 6. Roadmap مالک تقدم اجراست؛ قرارداد معماری نمی‌تواند موعد فاز یا Gate را تغییر دهد.
@@ -41,15 +58,17 @@
 8. هر status متعلق به یک دامنه مشخص است؛ وضعیت اجرای موتور، اعتبار رکورد، کیفیت سری، وضعیت تحلیل، تصمیم سیگنال، Session و تحویل اعلان با هم یکی نیستند.
 9. نام ماژول پیشنهادی تا زمانی که با درخت هدف Specification تطبیق داده نشده، مجوز ایجاد فایل نیست.
 10. هر شکاف باید شناسه ممیزی محلی، مرجع، مالک پیشنهادی، وابستگی، ریسک و معیار بسته‌شدن داشته باشد؛ شناسه محلی، شناسه رسمی Decision Register نیست.
+11. هر قرارداد باید scope، owner، inputs، outputs، invariants، status domain، errors، security, versioning، dependencies، evidence، tests و open items داشته باشد.
+12. یک فایل فقط یک حوزه مسئولیت را مالک می‌شود؛ حوزه‌های مستقل به فایل‌های مستقل تقسیم می‌شوند.
 
-## 4. بسته‌های پشتیبان ممیزی
+## 5. بسته‌های پشتیبان ممیزی
 
 - [ماتریس ردیابی تصمیم‌ها و پوشش معماری](ARCHITECTURE_TRACEABILITY_MATRIX.md)
 - [دفتر ممیزی هم‌پوشانی و شکاف‌ها](ARCHITECTURE_REVIEW_REGISTER.md)
 
 این دو فایل مکمل‌اند و مالک قرارداد یا تصمیم نیستند. پس از تصویب هر قاعده، متن هنجاری باید فقط در مرجع مالک باقی بماند و این دو فایل صرفاً نتیجه ممیزی و ارجاع را نگه دارند.
 
-## 5. وضعیت و محدودیت تغییر
+## 6. وضعیت و محدودیت تغییر
 
 - این بسته پیش‌نویس است؛ تمام تصمیم‌های OPEN همچنان OPEN می‌مانند.
 - هیچ‌یک از چهار سند Frozen، کد، تست، Workflow، Branch Protection، main یا Gateها با این بازآرایی تغییر نمی‌کنند.
