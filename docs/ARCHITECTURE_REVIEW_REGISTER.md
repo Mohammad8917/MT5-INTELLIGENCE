@@ -632,6 +632,153 @@ SIG-003 و SIG-004 همچنان OPEN هستند. همه آستانه‌ها، ف
 - هیچ آزمون اجرایی، fake test، MT5 live test یا CI برای این مسیرها اجرا نشده است.
 - مسیرهای بعدی برای ممیزی assertion: ۲۲ تا ۳۳ (موتورهای تحلیل و شواهد)؛ مسیرهای ترکیبی باید به assertionهای مالک‌دار تفکیک شوند، بدون ادغام الگوریتم‌ها یا ساخت مالک موازی.
 
+### A.5.12. تفکیک assertionهای موتورهای تحلیل و شواهد (مرحله سوم)
+
+**دامنه:** مسیرهای ۲۲ تا ۳۳ جدول A.5.9. مبنای تفکیک، AN-C02 تا AN-C08 در قرارداد رابط موتورهای تحلیل، EVID-C02 تا EVID-C06 در قرارداد Evidence، و ردیف‌های BASE-001 تا BASE-008 و ADV-001 تا ADV-004 در Matrix/Decision Register است.
+
+**قاعده مشترک:** نام فایل آزمون، مالک الگوریتم یا اثبات اجرای آن نیست. هرجا یک مسیر چند موتور را نام می‌برد، assertion، fixture و گزارش PASS باید به تفکیک مالک ثبت شود. هیچ threshold، وزن، فرمول، lifecycle یا family rule در این بخش تصویب نمی‌شود.
+
+#### A.5.12.1. tests/analysis/test_pivots.py — BASE-001
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت |
+|---|---|---|
+| PIV-01 — causal confirmation | pivot تا قبل از رسیدن داده لازم برای تأیید، confirmed اعلام نشود. | تعداد کندل تأیید و پارامترها فقط از BASE-001؛ no-lookahead عمومی در مسیر ۳۳ مکمل است. |
+| PIV-02 — no repaint after confirmation | با ورود داده‌های بعدی، pivot تأییدشده بدون رخداد revision/invalidation معتبر جابه‌جا یا حذف نشود. | تعریف repaint/revision و invalidation را تصمیم BASE-001 تعیین می‌کند؛ اینجا معنای جدیدی ساخته نمی‌شود. |
+| PIV-03 — provisional vs confirmed | خروجی موقت و تأییدشده status قابل تفکیک داشته باشد؛ SUCCESS به معنی CONFIRMED تلقی نشود. | status عمومی از Core؛ validity الگوریتم از BASE-001. |
+| PIV-04 — cutoff/timeframe identity | pivot فقط از داده همان symbol/timeframe/context و cutoff معتبر ساخته شود. | schema/context از DATA-001 و TF-001؛ موتور حق substitution خاموش ندارد. |
+| PIV-05 — deterministic replay | ورودی و پارامتر ثابت، خروجی قابل بازتولید بدهد. | نسخه الگوریتم/پارامترها باید در provenance قابل ردیابی باشد؛ معیار نهایی با BASE-001. |
+
+#### A.5.12.2. tests/analysis/test_structure.py — BASE-001 / ADV-001 / مالک نامشخص Trend Structure
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت |
+|---|---|---|
+| STR-01 — pivot input boundary | برچسب‌های ساختاری فقط از pivot/swingهای canonical و واجد status موردنیاز استفاده کنند. | تولید pivot مالک BASE-001 است؛ Structure نباید pivot دوم بسازد. |
+| STR-02 — HH/HL/LH/LL classification | طبقه‌بندی HH/HL/LH/LL با قواعد و fixture مصوب و به‌صورت مستقل آزموده شود. | مالک الگوریتمی فایل analysis/structure/trend.py در اسناد فعلی به شناسه رسمی یکتا وصل نشده؛ این یک خلأ traceability است، نه مجوز انتساب خودکار به BASE-001 یا ADV-001. |
+| STR-03 — BOS/CHoCH boundary | assertionهای BOS/CHoCH جدا از برچسب‌گذاری روند/ساختار باشند. | BOS/CHoCH در ADV-001؛ ارتباطش با BASE-003 نیز در تصمیم مالک روشن شود. |
+| STR-04 — invalid/insufficient input | pivotهای provisional، invalid یا ناکافی نباید بی‌صدا به ساختار قطعی ارتقا یابند. | policy ورودی از BASE-001 و Core status؛ ساختار حق تأیید pivot را ندارد. |
+| STR-05 — temporal causality | هیچ swing/pivot آینده در برچسب ساختاری گذشته استفاده نشود. | assertion اختصاصی این موتور با test_no_lookahead و property test مسیر ۳۳ مکمل است. |
+
+**مورد باز:** مسیر Target Tree برای trend structure وجود دارد، اما در AN-C05 نگاشت صریح BASE/ADV به آن دیده نمی‌شود. باید در تصمیم/قرارداد مالک مربوط تعیین شود؛ تا آن زمان انتساب به BASE-001 صرفاً ورودی احتمالی است، نه مالکیت کامل.
+
+#### A.5.12.3. tests/analysis/test_clustering_touches.py — BASE-002 / BASE-005
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت |
+|---|---|---|
+| CLU-01 — cluster formation | گروه‌بندی سطوح فقط طبق پارامترهای مصوب BASE-002 انجام شود و ورودی/خروجی canonical حفظ گردد. | clustering و zone در BASE-002؛ معیار proximity/threshold باز و تابع تصمیم مالک است. |
+| CLU-02 — cluster identity/dedup | یک داده یا رأی تکراری بدون استقلال اثبات‌شده، cluster/evidence مستقل اضافه نکند. | identity/family و جلوگیری از دوباره‌شماری در BASE-008/Evidence؛ clustering مالک family graph نیست. |
+| CLU-03 — touch as separate event | رخداد لمس مستقل از تشکیل cluster و از شمارش رأی‌های cluster آزموده شود. | touches در BASE-005؛ cluster در BASE-002. |
+| CLU-04 — touch dedup/lifecycle | تکرار داده/کندل یا لمس ممتد طبق تعریف رسمی، event مستقل جعلی تولید نکند. | تعریف touch identity و dedup در تصمیم BASE-005؛ family/evidence relation در BASE-008. |
+| CLU-05 — separate fixtures/assertions | fixture و گزارش هر موتور مستقل باشد؛ شکست clustering نتواند با PASS آزمون touch پنهان شود. | یک فایل آزمون ترکیبی، دو مالک الگوریتمی را ادغام نمی‌کند. |
+
+#### A.5.12.4. tests/analysis/test_zones_breakouts.py — BASE-002 / BASE-003
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت |
+|---|---|---|
+| ZB-01 — zone construction | تشکیل zone و ویژگی‌های آن فقط با قواعد BASE-002 سنجیده شود. | breakout نباید zone را دوباره محاسبه کند. |
+| ZB-02 — breakout against canonical zone | تشخیص شکست از zone canonical و version/context مشخص مصرف کند. | zone مالک BASE-002؛ breakout مالک BASE-003. |
+| ZB-03 — breakout vs false breakout | خروجی شکست و شکست کاذب به‌صورت حالت‌های قابل تفکیک و با fixtureهای مستقل آزموده شوند. | معیار تأیید/ابطال فقط در BASE-003؛ این دفتر threshold نمی‌سازد. |
+| ZB-04 — no feedback mutation | تشخیص breakout نباید ورودی/هویت zone را بی‌ردپا تغییر دهد یا مالکیت ساخت zone را تصاحب کند. | provenance و version تغییر باید قابل ردیابی باشد؛ قواعد lifecycle به تصمیم‌های مربوط ارجاع دارند. |
+
+#### A.5.12.5. tests/analysis/test_reference_levels.py — BASE-008
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت |
+|---|---|---|
+| REF-01 — canonical reference level | سطح مرجع با identity و منبع قابل ردیابی تولید شود. | سطح مرجع در BASE-008؛ شناسه و schema canonical تابع DATA-001/BASE-008. |
+| REF-02 — evidence family separation | دو خروجی مشتق‌شده از یک رویداد/منبع، بدون استقلال اثبات‌شده دو شاهد مستقل شمرده نشوند. | family/parent/graph در BASE-008 و Evidence Contract؛ ADAPT/SIG فقط مصرف می‌کنند. |
+| REF-03 — overlap/dedup | overlap و dedup بر اساس قواعد مصوب انجام شود و دو مسیر موازی family identity نسازند. | الگوریتم overlap و family semantics هنوز باز است؛ این assertion فعلاً شرط آزمون است، نه تعیین الگوریتم. |
+| REF-04 — provenance completeness | منبع، بازه داده، زمان، نسخه موتور و cutoff لازم برای بازسازی قابل ردیابی باشند. | EVID-C02/C04؛ registry/graph/provenance نامزدهای مسیرند، مالک فایل نهایی هنوز Approved نیست. |
+| REF-05 — revised history | اصلاح تاریخچه باعث بازسازی/ابطال قابل ردیابی شواهد وابسته شود؛ خروجی قدیمی بی‌صدا جاری تلقی نشود. | semantics correction و lifecycle در BASE-008/DATA-001 باز است. |
+
+#### A.5.12.6. tests/analysis/test_trendlines.py — BASE-006 / BASE-007
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت |
+|---|---|---|
+| TL-01 — trendline construction | ساخت و اعتبار trendline با fixture و پارامترهای BASE-006 آزموده شود. | مالک BASE-006؛ اتصال swing ورودی به BASE-001 است. |
+| TL-02 — channel construction | channel با assertionهای مستقل و قواعد BASE-007 آزموده شود. | مالک BASE-007؛ نباید صرفاً alias خروجی trendline تلقی شود مگر تصمیم صریح. |
+| TL-03 — shared pivot lineage | trendline/channel می‌توانند pivot مشترک مصرف کنند، اما یک pivot مشترک خودبه‌خود دو شاهد مستقل نمی‌سازد. | family/provenance در BASE-008؛ تولید pivot در BASE-001. |
+| TL-04 — invalidation/revision | تغییر داده یا invalid شدن pivotهای مبنا باید اثر بر خط/کانال را آشکار و قابل ردیابی کند. | سیاست دقیق invalidation در BASE-006/007 و BASE-008 باز است. |
+| TL-05 — split assertions | PASS trendline و PASS channel جدا ثبت شوند. | مسیر آزمون مشترک، دو تصمیم مالک را یکی نمی‌کند. |
+
+#### A.5.12.7. tests/analysis/test_liquidity.py — ADV-002 / BASE-008 / مالک باز Equal Levels
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت |
+|---|---|---|
+| LIQ-01 — equal-level candidate | تشخیص equal highs/lows یا liquidity levels با assertion و مالک مستقل آزموده شود. | مسیر analysis/liquidity/equal_levels.py در Target Tree وجود دارد، اما نگاشت تصمیم/مالک رسمی آن در AN-C05 صریح نیست؛ انتساب خودکار به ADV-002 ممنوع. |
+| LIQ-02 — sweep event | sweep فقط با قواعد ADV-002 و ورودی level قابل ردیابی تشخیص داده شود. | مالک sweep در ADV-002؛ تولید level الزاماً sweep نیست. |
+| LIQ-03 — level-to-sweep relation | sweep به level مبنا ارجاع دهد؛ level و sweep یک evidence واحد یا دو شاهد مستقل بدون family semantics فرض نشوند. | ارتباط parent/family در BASE-008/Evidence. |
+| LIQ-04 — false/duplicate event | تکرار کندل، داده دیررس یا replay، sweep تکراری/جعلی تولید نکند. | event identity و replay تابع ADV-002، DATA-001 و BASE-008 است. |
+| LIQ-05 — causal cutoff | رخداد sweep تنها با داده‌ای که تا cutoff مربوط در دسترس بوده ارزیابی شود. | test_no_lookahead و DEL-G09 مکمل‌اند؛ timestamp مالکیت Evidence/Market Data است، نه sweep. |
+
+**مورد باز:** فایل equal_levels.py در Target Tree وجود دارد ولی قرارداد موتور و Matrix فعلی برای آن مالک صریحی نشان نمی‌دهد. این نقص با آزمون sweep پوشش داده‌شده محسوب نمی‌شود.
+
+#### A.5.12.8. tests/analysis/test_order_blocks_fvg.py — ADV-003 / ADV-004
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت |
+|---|---|---|
+| OB-01 — order block detection | تشخیص OB با fixture و قواعد ADV-003 مستقل آزموده شود. | OB مالک ADV-003؛ پارامتر/تعریف نهایی در تصمیم آن. |
+| FVG-01 — fair value gap detection | تشخیص FVG با fixture و قواعد ADV-004 مستقل آزموده شود. | FVG مالک ADV-004؛ پارامتر/تعریف نهایی در تصمیم آن. |
+| OB-FVG-02 — independent evidence | هم‌زمانی OB و FVG به‌تنهایی دو رأی مستقل یا دو family مستقل اثبات نمی‌کند. | Evidence/BASE-008 مالک هویت و family؛ موتورهای ADV فقط تشخیص خود را تولید می‌کنند. |
+| OB-FVG-03 — lifecycle/revision | ایجاد، invalidation و اصلاح هر خروجی با قواعد موتور خودش و provenance قابل ردیابی باشد. | lifecycle دقیق باید در تصمیم‌های ADV-003/004 تعیین شود. |
+| OB-FVG-04 — split result | شکست یکی از detectorها نباید PASS دیگری را پنهان کند. | یک فایل مشترک باید گزارش assertion تفکیک‌شده داشته باشد. |
+
+#### A.5.12.9. tests/analysis/test_multi_timeframe.py — SIG-002 / ADAPT-001 / TF-001
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت |
+|---|---|---|
+| MTF-01 — canonical timeframe identity | هر ورودی/خروجی با timeframe canonical و symbol/context صحیح تطبیق داده شود. | TF-001 و DATA-001؛ نام timeframe یا ترتیب آرایه هویت canonical نیست. |
+| MTF-02 — structural alignment | هم‌راستایی ساختاری خروجی موتورهای تحلیل، بدون تولید conflict decision موازی، آزموده شود. | مسیر analysis/multi_timeframe/alignment.py در Matrix ذیل SIG-002 نامزد است؛ مرز دقیق alignment و conflict matrix هنوز باز است. |
+| MTF-03 — conflict evaluation | conflict matrix فقط در مالک SIG-002 و با ورودی‌های معتبر آزموده شود. | SIG-002 مالک تعارض است؛ alignment ساختاری به‌تنهایی تصمیم نهایی تعارض نیست. |
+| MTF-04 — tool/regime selection | انتخاب ابزار/موتور بر اساس regime فقط در ADAPT-001 آزموده شود. | ADAPT-001 مالک انتخاب؛ SIG-002 نباید selector دوم بسازد. |
+| MTF-05 — partial/insufficient timeframe | داده ناکافی یک timeframe به‌صورت صریح باقی بماند و به‌اشتباه با نتیجه timeframe دیگر پوشانده نشود. | کیفیت داده از HIST-002/GAP-04؛ policy aggregation در Runtime/GAP-14 و status عمومی Core. |
+| MTF-06 — assertion ownership | هر سه موضوع TF identity، alignment/conflict و selection گزارش مستقل داشته باشند. | مسیر آزمون واحد سه مالک را ادغام نمی‌کند. |
+
+#### A.5.12.10. tests/analysis/test_regime_selector.py — ADAPT-001
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت |
+|---|---|---|
+| REG-01 — regime input provenance | selector فقط regime خروجی canonical و version/context معتبر را مصرف کند. | detector و selector دو مرحله مفهومی‌اند؛ مالک path و مرز آن‌ها هنوز صریح نیست. |
+| REG-02 — selection matrix single owner | انتخاب ابزار/موتور فقط از یک ماتریس مصوب ADAPT-001 انجام شود. | هیچ ماتریس موازی در Runtime، Signal یا هر detector ایجاد نشود. |
+| REG-03 — no hidden algorithm execution | selector ابزار را انتخاب/رد کند؛ الگوریتم موتور تخصصی را دوباره اجرا یا خروجی آن را بازنویسی نکند. | AN-C06 و Runtime §25.9. |
+| REG-04 — fallback/unavailable | regime نامعتبر/ناموجود یا ابزار unavailable بدون انتخاب حدسی و با status قابل ردیابی مدیریت شود. | fallback و policy انتخاب هنوز در ADAPT-001 باز است؛ آزمون مقدار پیش‌فرض اختراع نکند. |
+| REG-05 — reproducible selection | ورودی regime، نسخه ماتریس و context ثابت، انتخاب قابل بازتولید بدهد. | نسخه/پارامتر و provenance تابع DATA-001/ADAPT-001. |
+
+**مورد باز:** مسیر analysis/regime/detector.py در کنار tool_selector.py در Target Tree هست؛ فایل آزمون با نام selector، پوشش detector یا مالکیت آن را ثابت نمی‌کند.
+
+#### A.5.12.11. tests/analysis/test_evidence_graph.py — BASE-008 / Evidence
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت |
+|---|---|---|
+| EGR-01 — identity uniqueness | evidence_id، evidence_family_id و parent reference از هم متمایز و بدون collision در scope مصوب باشند. | schema/lifecycle هنوز در BASE-008/DATA-001 باز است؛ تست شناسه جدید تعریف نمی‌کند. |
+| EGR-02 — graph relation | رابطه parent/derived-from/family بدون cycle یا reference شکسته قابل بازسازی باشد. | Graph نامزد analysis/evidence/graph.py؛ مالک نهایی فایل و قواعد graph هنوز Approved نیست. |
+| EGR-03 — provenance completeness | منبع، زمان‌های لازم، نسخه موتور و بازه ورودی در provenance قابل ردیابی باشد. | Provenance نامزد analysis/evidence/provenance.py؛ منبع خام در Market Data/Calendar باقی می‌ماند. |
+| EGR-04 — duplicate family | pivot مشترک، چند ابزار یا چند timeframe بدون استقلال اثبات‌شده به‌عنوان رأی مستقل دوباره‌شماری نشوند. | BASE-008/Evidence مالک family semantics؛ ADAPT/SIG مصرف‌کننده‌اند. |
+| EGR-05 — missing/forged reference | missing provenance/family آشکار شود؛ مصرف‌کننده نتواند ID جعلی بسازد یا نبود آن را موفقیت جلوه دهد. | Registry نامزد analysis/evidence/registry.py؛ مالک تولید ID هنوز تصمیم نشده است. |
+| EGR-06 — revision/replay | اصلاح history و late-arriving data، graph و provenance تاریخی را به‌صورت قابل ردیابی اصلاح/نسخه‌بندی کند. | semantics correction, cutoff, versioning در EVID-C06 باز است؛ DEL-G03/09 فقط event order/timestamp semantics را پوشش می‌دهند. |
+| EGR-07 — consumer immutability | ADAPT، Orchestrator، Signal، Chart، IPC و Persistence فقط reference canonical را مصرف/انتقال دهند و identity/family/parent موازی نسازند. | مرزهای EVID-C05؛ هر مصرف‌کننده assertion اختصاصی خود را نیز لازم دارد. |
+
+#### A.5.12.12. tests/analysis/test_no_lookahead.py — موتورهای مصرف‌کننده / DEL-G09
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت |
+|---|---|---|
+| NLA-01 — fixed decision cutoff | هر آزمون تصمیم، cutoff مشخص و قابل بازسازی داشته باشد. | معنای timestamp canonical در DEL-G09 و DATA-001؛ clock program در آزمون سراسری مسیر ۳. |
+| NLA-02 — future-data exclusion | داده‌ای با زمان/دسترسی بعد از cutoff بر خروجی همان تصمیم اثر نگذارد. | assertion باید برای هر موتور مصرف‌کننده تکرار/پارامتری شود؛ یک تست عمومی به‌تنهایی همه موتور را پوشش نمی‌دهد. |
+| NLA-03 — late-arriving data | داده‌ای که بعداً دریافت شده ولی timestamp بازار قدیمی دارد، بدون سیاست revision مصوب وارد تصمیم گذشته نشود. | زمان بازار و receive time متفاوت‌اند؛ semantics late data در DATA-001/BASE-008 باز است. |
+| NLA-04 — open vs closed candle | موتور فقط وضعیت کندل و evidence مربوط را طبق قرارداد مصرف کند؛ گذشت زمان اسمی، بسته‌شدن را اثبات نکند. | وضعیت کندل تابع DATA-001/HIST-002؛ موتور حق ارتقای status ندارد. |
+| NLA-05 — property-based temporal order | در ورودی‌های تولیدشده با ترتیب زمانی/داده آینده، invariant عدم استفاده از آینده نقض نشود. | test_property/test_no_lookahead_property.py مکمل است؛ هر موتور همچنان آزمون اختصاصی دارد. |
+| NLA-06 — replay reproducibility | replay با snapshot/cutoff/version ثابت همان خروجی قابل بازتولید را بدهد. | provenance و version از BASE-008/DATA-001؛ آزمون بک‌تست GAP-08 مکمل است. |
+
+#### A.5.12.13. موارد باز و کنترل هم‌پوشانی
+
+1. **Trend Structure:** مسیر analysis/structure/trend.py در Target Tree وجود دارد، اما مالک رسمی HH/HL/LH/LL در AN-C05/Matrix یکتا نشده است. BASE-001 ورودی pivot است و ADV-001 مالک BOS/CHoCH؛ هیچ‌کدام بدون تصمیم مالک، مالک کامل trend classification نیستند.
+2. **Equal Levels:** مسیر analysis/liquidity/equal_levels.py موجود است، اما AN-C05 فقط sweeps.py را به ADV-002 وصل می‌کند. equal-level detection با sweep event یکی نیست؛ مالک آن باز است.
+3. **Regime Detector vs Selector:** detector.py و tool_selector.py هر دو در درخت هدف هستند؛ ADAPT-001 مالک انتخاب ابزار است، ولی مالک/قرارداد خروجی detector و مرز دو مسیر به اندازه کافی صریح نیست.
+4. **Evidence files:** EVID-C02 سه نقش registry/graph/provenance را به‌عنوان نامزد تفکیک می‌کند، نه مالکیت Approved. تولید شناسه و lifecycle هنوز در BASE-008/DATA-001 باز است.
+5. **Normalization/ATR:** BASE-004 مسیر atr.py و validator.py را نام می‌برد، اما مالک price-to-tick-size/rounding هنوز باز است؛ structural validation و algorithmic normalization نباید یکی شوند.
+6. **Multi-timeframe:** alignment، conflict matrix و regime/tool selection سه مسئولیت‌اند؛ یک تست مشترک مجوز ادغام آن‌ها نیست.
+7. **No-lookahead:** مسیر عمومی باید با آزمون‌های اختصاصی pivot، trendline، breakout، liquidity، evidence و replay ترکیب شود؛ PASS عمومی به‌تنهایی پوشش همه موتورهای مصرف‌کننده را ثابت نمی‌کند.
+
+**وضعیت این مرحله:** ۱۲ مسیر تحلیل به assertionهای پیشنهادی تفکیک شدند؛ هیچ‌یک اجرا یا PASS نشده‌اند. شناسه‌های PIV/STR/CLU/ZB/REF/TL/LIQ/OB-FVG/MTF/REG/EGR/NLA صرفاً برچسب ممیزی‌اند. BASE/ADV/ADAPT/SIG و GAP/DEL وضعیت رسمی خود را از اسناد مالک می‌گیرند و در این بخش تغییر نمی‌کنند. هیچ فایل هدف، مالک رسمی، الگوریتم، threshold یا GAP جدیدی تصویب/ایجاد نشده است.
+
 ## 4. کنترل نگهداری این دفتر
 
 1. یافته جدید فقط پس از جست‌وجوی پوشش موجود در چهار سند Frozen و قراردادهای معماری ثبت شود.
