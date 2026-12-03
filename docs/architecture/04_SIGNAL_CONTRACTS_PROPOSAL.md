@@ -47,10 +47,10 @@ schema و فیلدهای نهایی تابع DATA-001 هستند؛ فهرست ف
 - rounding، tick-size validation و spread semantics فقط در مرجع رسمی مربوط تصویب می‌شوند.
 
 ## SIG-C06 — خطا، امنیت و نسخه‌بندی
-- خطا از قرارداد مادر بخش ۳ و DATA-001 تبعیت می‌کند.
-- secret و داده هویتی تابع SEC-001 است؛ هیچ credential وارد Signal Record نمی‌شود.
-- نسخه قرارداد، الگوریتم، پارامتر و منبع شواهد باید قابل ردیابی باشند؛ schema نهایی تابع DATA-001.
-- سیگنال با داده ناکافی/نامعتبر یا provenance ناقص نباید با حدس تکمیل شود.
+
+خطا و retry از Core-C03؛ نسخه قرارداد/الگوریتم از Core-C04 و DATA-001؛ secret/classification/redaction از SEC-001 و Security Contract پیروی می‌کنند. این سند هیچ taxonomy، policy امنیت یا versioning موازی تعریف نمی‌کند.
+
+هیچ credential یا secret وارد Signal Record نمی‌شود. سیگنال با داده ناکافی/نامعتبر یا provenance ناقص نباید با حدس تکمیل شود.
 
 ## SIG-C07 — ارجاع به شکاف‌های باز
 
