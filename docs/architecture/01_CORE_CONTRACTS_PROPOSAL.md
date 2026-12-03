@@ -216,36 +216,30 @@
 
 ## 8. ردیابی به تصمیم‌های رسمی و موارد باز
 
-این سند جایگزین شناسه‌های رسمی نیست. موارد زیر باید در PR مستقل ثبت/هماهنگ شوند؛ تا آن زمان وضعیت رسمی آن‌ها همان وضعیت Decision Register باقی می‌ماند:
+نقشه کامل ارتباط تمام شناسه‌های رسمی با الزام رفتاری، قرارداد مالک، فاز و شکاف فقط در [ARCHITECTURE_TRACEABILITY_MATRIX.md](../ARCHITECTURE_TRACEABILITY_MATRIX.md) نگهداری می‌شود.
 
-| تصمیم رسمی | ارتباط این سند | وضعیت رسمی فعلی |
-|---|---|---|
-| DATA-001 | envelope، statusها، error contract، schema/versioning و timestamp | باز |
-| SYM-001 | BrokerContext، SymbolIdentity، discovery، metadata و mapping | باز |
-| TF-001 | قرارداد Timeframe و اجرای چندتایم‌فریمی | باز |
-| HIST-001 | تاریخچه و منبع داده MT5 | باز |
-| SEC-001 | طبقه‌بندی فیلدها، redaction، secret و fail behavior | باز |
-| HIST-002 | کیفیت، تازگی، gap و کفایت داده | باز |
-| ADAPT-001 | قرارداد مصرف شواهد و انتخاب موتور | باز |
-| SIG-001 تا SIG-004 | تصمیم نهایی و وضعیت‌های WATCH/CONFIRMED/NO TRADE | باز |
-| IPC-001 | انتقال قراردادها بین Python و MQL5 | باز |
-| CHART-001 و CHART-002 | نمایش canonical و منبع کندل در فاز مربوط | باز |
-| OPS-001 تا OPS-003 | ذخیره‌سازی، lifecycle و عملیات | باز |
+این بخش جدول دوم تصمیم‌ها یا وضعیت‌ها ایجاد نمی‌کند:
+- مقدار و وضعیت هر تصمیم فقط در PHASE_0_DECISION_REGISTER.md است.
+- رفتار محصول فقط در PROJECT_SPECIFICATION.md است.
+- فاز و Gate فقط در ROADMAP.md است.
+- این بسته فقط مرز معماری را پیشنهاد می‌کند.
+
+شناسه‌ای که در ماتریس ردیابی نشده باشد، پیش از طراحی وابسته باید بررسی شود؛ از ارجاع ناقص نباید نتیجه‌گیری یا پیاده‌سازی انجام شود.
 
 ## 9. مواردی که عمداً هنوز تعیین نشده‌اند
 
-- schema ماشین‌خوان نهایی، serialization format و سیاست unknown fields؛
-- نوع دقیق عددی قیمت/حجم و قواعد precision/rounding؛
-- شناسه‌سازی و fingerprint بروکر/حساب/نماد؛
-- taxonomy نهایی خطاها، retry/backoff و timeout؛
-- sequence scope، idempotency و correlation lifecycle؛
-- سیاست retention و نگهداری raw data؛
-- جزئیات دسترسی و انتشار broker/server/account metadata؛
-- transitionهای کامل وضعیت Symbol و اعتبار Mapping؛
-- قرارداد Timeframe، Candle، Tick و DataQuality؛
-- قرارداد مستقل هر موتور تحلیلی و معیارهای پذیرش الگوریتم آن.
+جزئیات unresolved itemها در ردیف تصمیم مالک و ماتریس ردیابی نگهداری می‌شود؛ این بخش فهرست موازی از پارامترها و وضعیت‌های باز ایجاد نمی‌کند.
 
-هیچ‌یک از موارد بالا با این سند به‌طور ضمنی تصویب نمی‌شود.
+حوزه‌های اصلی مالک عبارت‌اند از:
+- DATA-001 برای schema، serialization، numeric representation، unknown fields، sequence/correlation و compatibility؛
+- SYM-001 برای هویت، fingerprint، mapping و transition نماد؛
+- SEC-001 برای classification، access، secret و انتشار؛
+- HIST-001/HIST-002/LOOK-001 برای دریافت، lookback، freshness، gap و sufficiency؛
+- TF-001 برای نقش و استقلال timeframe؛
+- BASE/ADV/ADAPT برای قرارداد تخصصی موتور و انتخاب ابزار؛
+- SIG، BT، CHART، IPC، TG و OPS برای حوزه‌های پایین‌دستی.
+
+این فهرست فقط ارجاع مالکیت است؛ مقدار یا وضعیت هیچ تصمیمی را تکرار یا تصویب نمی‌کند.
 
 ## 10. معیار بازبینی این سند
 
