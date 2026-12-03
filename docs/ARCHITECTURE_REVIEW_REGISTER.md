@@ -1841,7 +1841,7 @@ SIG-003 و SIG-004 همچنان OPEN هستند. همه آستانه‌ها، ف
 | Confirmation time | مالک موتور/تشخیص مربوط و Evidence provenance | زمان تأیید pivot/تشخیص/سیگنال؛ از event time و processing time جداست. |
 | Processing/calculation time | اجرای موتور و Core/Runtime | زمان محاسبه؛ باید به نسخه/ورودی/اجرای مربوط متصل باشد. |
 | Decision cutoff | مصرف‌کننده تصمیم و Evidence EVID-C04؛ پیگیری محلی DEL-G09 | داده بعد از cutoff نباید به گذشته نشت کند؛ schema/cutoff رسمی هنوز DATA-001/BASE-008 نیاز دارد. |
-| Program clock vs MT5 source time | Core/global time source در برابر mt5/market_data/timeutil.py | tests/test_single_time_source.py ساعت برنامه را کنترل می‌کند؛ test_timeutil.py تبدیل timestamp منبع MT5 را. host local time مرجع بازار نیست. |
+| Program clock vs MT5 source time | global application clock (مالک/مسیر اجرایی هنوز صریح نیست؛ A.5.17) در برابر mt5/market_data/timeutil.py | tests/test_single_time_source.py ساعت برنامه را کنترل می‌کند؛ test_timeutil.py تبدیل timestamp منبع MT5 را. host local time مرجع بازار نیست. |
 
 **یافته:** زنجیره event/receive/availability/confirmation/processing/cutoff از نظر مفهومی در Market Data و Evidence شناخته شده، اما schema canonical و cardinality نهایی آن در DATA-001/BASE-008 باز است. وجود timeutil.py یا no-lookahead test، این schema را به‌تنهایی تصویب نمی‌کند.
 
