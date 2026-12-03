@@ -211,6 +211,9 @@
 | Monitoring | monitoring/health.py، heartbeat.py، logging_setup.py | سلامت/مشاهده‌پذیری عملیاتی طبق OPS-002 | health اتصال اولیه Phase 1 را به OPS-002 Phase 7–8 موکول نکن |
 | Backtesting | backtesting/data_source.py، replay.py، costs.py، walk_forward.py، metrics.py، report.py | replay، cost model، validation و گزارش بک‌تست | هزینه/metric در signal engine دوباره محاسبه نشود |
 
+
+**سابقه نامزدهای قبلی (حفظ‌شده، اما جایگزین‌شده):** در نسخه اولیه نام‌های broker_context.py، symbol_identity.py، symbol_discovery.py، symbol_metadata.py، symbol_mapping.py و symbol_selection.py پیشنهاد شده بودند. این نام‌ها حذف مفهومی نشده‌اند؛ مسئولیت آن‌ها در جدول بالا به مسیرهای درخت هدف یا شکاف‌های صریح نگاشت شده است. این نام‌ها مسیر موجود یا مجوز ایجاد فایل نیستند.
+
 **قواعد معماری:**
 
 1. جدول بالا با درخت هدف فعلی تطبیق داده شده؛ مسیرهای نامزد جدید فقط پیشنهادند و تا تصمیم رسمی، فایل محسوب نمی‌شوند.
