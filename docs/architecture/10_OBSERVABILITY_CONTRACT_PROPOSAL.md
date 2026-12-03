@@ -21,6 +21,6 @@
 Session health، application process health، data freshness، task health، storage health و delivery health ابعاد جدا هستند. داشبورد یا health summary می‌تواند آن‌ها را جمع‌بندی کند، اما یک status واحد جایگزین مالک‌های اصلی نمی‌شود.
 
 ## OPS2-C04 — شکاف‌ها و معیار پذیرش
-cadence، timeout، restart policy، alert threshold، log retention، metrics، degraded mode، process crash، duplicate instance و recovery باید در OPS-002 تعیین شوند. آزمون‌ها باید عدم تبدیل failure محلی به healthy کلی و عدم تبدیل یک subsystem failure به shutdown بی‌دلیل را اثبات کنند.
+cadence، timeout، restart policy، alert threshold، log retention، metrics، degraded mode، process crash و recovery عملیاتی سرویس باید در OPS-002 تعیین شوند. وضعیت Application Instance Guard فقط از مالک خود مشاهده/گزارش می‌شود؛ scope، lock، رفتار اجرای دوم و stale-lock recovery در GAP-02 پیگیری می‌شوند و OPS-002 مالک سیاست یا سازوکار آن‌ها نیست. آزمون‌ها باید عدم تبدیل failure محلی به healthy کلی و عدم تبدیل یک subsystem failure به shutdown بی‌دلیل را اثبات کنند.
 
 **وضعیت:** پیش‌نویس؛ OPS-002 باز است و مالک اتصال Phase 1 را جایگزین نمی‌کند.
