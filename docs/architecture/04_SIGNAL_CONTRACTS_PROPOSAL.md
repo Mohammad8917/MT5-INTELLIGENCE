@@ -48,7 +48,7 @@ schema و فیلدهای نهایی تابع DATA-001 هستند؛ فهرست ف
 
 ## SIG-C06 — خطا، امنیت و نسخه‌بندی
 
-خطا و retry از Core-C03؛ نسخه قرارداد/الگوریتم از Core-C04 و DATA-001؛ secret/classification/redaction از SEC-001 و Security Contract پیروی می‌کنند. این سند هیچ taxonomy، policy امنیت یا versioning موازی تعریف نمی‌کند.
+خطا و retry از بخش ۳؛ نسخه قرارداد/الگوریتم از بخش ۴ و DATA-001؛ secret/classification/redaction از SEC-001 و Security Contract پیروی می‌کنند. این سند هیچ taxonomy، policy امنیت یا versioning موازی تعریف نمی‌کند.
 
 هیچ credential یا secret وارد Signal Record نمی‌شود. سیگنال با داده ناکافی/نامعتبر یا provenance ناقص نباید با حدس تکمیل شود.
 
