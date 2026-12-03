@@ -180,28 +180,47 @@
 8. رفتار API در مورد نیاز به انتخاب نماد در Market Watch باید جداگانه آزموده شود؛ این قرارداد مجوز تغییر خودکار Market Watch نیست.
 9. مسیر دستی و خودکار باید در نهایت از اعتبارسنجی مشترک عبور کنند؛ auto-selection فقط از Mappingهای تأییدشده مجاز است.
 
-## 7. مرز مسئولیت ماژول‌ها
+## 7. مرز مسئولیت لایه‌ها و تطبیق با درخت هدف
 
-نام‌های زیر نامزدهای معماری‌اند و ایجاد فایل یا تثبیت درخت نهایی را مجاز نمی‌کنند:
+درخت هدف موجود در PROJECT_SPECIFICATION، بند ۱۲، مرجع فعلی نام مسیرهاست. این بخش نامزدهای قبلیِ بدون تطبیق را به مسیرهای واقعی درخت وصل می‌کند. مسیرهای «نیازمند تصمیم» نباید خودکار ساخته شوند و این جدول مجوز تغییر درخت هدف نیست.
 
-| ماژول نامزد | مسئولیت یگانه |
-|---|---|
-| `broker_context.py` | مدل زمینه بروکر |
-| `symbol_identity.py` | مدل هویت نماد |
-| `symbol_discovery.py` | کشف نمادهای ترمینال |
-| `symbol_metadata.py` | اعتبارسنجی metadata |
-| `symbol_mapping.py` | تطبیق هویت منطقی با نام دقیق بروکر |
-| `symbol_selection.py` | اعمال سیاست انتخاب دستی/خودکار مجاز |
+| مسئولیت | مسیر موجود در درخت هدف | مالکیت یگانه پیشنهادی | مرز و ممنوعیت |
+|---|---|---|---|
+| قراردادهای canonical، خطا، status و event | core/contracts.py، core/errors.py، core/status.py، core/events.py | هر ماژول فقط نوع دامنه خودش؛ قرارداد canonical در contracts.py | تعریف مجدد status/error در adapter یا engine ممنوع |
+| اتصال و Session MT5 | mt5/connection/client.py | مالک چرخه initialize/shutdown و ارائه Session معتبر | reconnect policy در reconnect.py؛ هیچ adapter/engine اتصال مستقل نسازد |
+| reconnect policy | mt5/connection/reconnect.py | سیاست reconnect پس از تصویب تصمیم‌های Phase 1 | cadence، retry و backoff تا تصویب حدس زده نشود |
+| BrokerContext | مدل canonical در core/contracts.py؛ مشاهده/ساخت توسط connection/client.py | یک مدل مشترک؛ connection فقط context مشاهده‌شده را تولید/به‌روزرسانی می‌کند | مدل دوم در symbol یا history adapter ساخته نشود |
+| SymbolIdentity و metadata | mt5/symbol_metadata/models.py | مدل هویت و مشخصات نماد | مدل فقط metadata را نگه دارد؛ mapping/selection را اجرا نکند |
+| Symbol discovery | mt5/symbol_metadata/discovery.py | کشف از ترمینال واقعی | کشف با mapping و انتخاب یکی نیست |
+| Symbol mapping و selection | مسیر مستقل در درخت فعلی ندارد | مالکیت مفهومی در SYM-001؛ محل ماژول باز | فایل موازی تا بازنگری رسمی درخت هدف ساخته نشود |
+| Timeframe | mt5/market_data/timeframes.py | نگاشت canonical و mapping رسمی MT5 | دریافت تاریخچه یا اجرای Task انجام ندهد |
+| Candle و Tick models | mt5/market_data/candles.py و ticks.py | مدل رکوردهای بازار | اعتبارسنجی/کیفیت سری در مدل انجام نشود |
+| زمان و timezone | mt5/market_data/timeutil.py | تبدیل و provenance زمانی بازار | زمان محلی سیستم مبنای زمان بازار نشود |
+| اعتبارسنجی رکورد | mt5/market_data/validator.py | اعتبار ساختاری Candle/Tick | ارزیابی gap/freshness/sufficiency کل سری انجام ندهد |
+| Adaptive Lookback | mt5/market_data/adaptive_lookback.py | محاسبه پنجره/دامنه درخواست طبق LOOK-001 | API pagination و quality evaluator را مالک نشود |
+| MT5 market-data adapter | مسیر مستقل در درخت فعلی ندارد؛ نامزد بررسی: mt5/market_data/adapter.py | تبدیل پاسخ API رسمی به مدل canonical | ایجاد مسیر منوط به بررسی درخت و DATA-001/HIST-001؛ تحلیل یا تعیین کفایت نکند |
+| Series DataQuality | مسیر مستقل در درخت فعلی ندارد؛ نامزد بررسی: mt5/market_data/quality.py | یک evaluator برای کیفیت سری Candle/Tick و یک مدل خروجی canonical | history_quality.py و data_quality.py موازی ساخته نشوند؛ منوط به DATA-001/HIST-002 |
+| SymbolTimeframeTask / Orchestrator | درخت فعلی لایه application/orchestration صریح ندارد | مالکیت منطقی Task از TF-001 و قرارداد بخش ۲۵؛ محل فنی باز | task scheduling داخل engine یا adapter پنهان نشود؛ افزودن application layer نیازمند بازنگری درخت است |
+| موتورهای تحلیل تخصصی | analysis/swings، structure، levels، trendlines، liquidity، order_blocks، fair_value_gaps، momentum، regime | هر موتور فقط الگوریتم تخصصی خودش | import مستقیم MT5، Telegram، storage، chart یا IPC ممنوع |
+| Evidence identity/graph/provenance | analysis/evidence/registry.py، graph.py، provenance.py | زیرسامانه شواهد؛ مرز دقیق هر فایل باید با BASE-008 تثبیت شود | registry دوم در ADAPT/Orchestrator/Signal ساخته نشود |
+| Signal engine | signals/entry_paths.py، scoring.py، late_entry.py، validation.py، engine.py، lifecycle.py، decision_trace.py | تقسیم مالکیت فقط طبق SIG-001..004 و قرارداد سیگنال | یک فیلد/status یا محاسبه قیمت نباید در دو موتور مالک داشته باشد |
+| Chart consumer | chart/adapter.py، object_ids.py، layers.py | نمایش خروجی canonical و مدیریت objectها | تحلیل یا محاسبه سیگنال را تکرار نکند |
+| Python/MQL5 IPC | mql5/Experts و mql5/Include؛ transport owner هنوز تعیین نشده | فقط طبق IPC-001 و Phase 6 | پیش از تصمیم و PoC کانال مستقل ایجاد نشود |
+| Telegram delivery | telegram/notifier.py، formatter.py، outbox.py، reconciliation.py | هر فایل یک مرحله مشخص تحویل/قالب/صف/تطبیق | وضعیت ارسال با lifecycle سیگنال یکی نشود |
+| Persistence | storage/db.py، schema.sql، repository.py، checkpoints.py، integrity.py، migrations/ | ذخیره‌سازی و بازیابی طبق OPS-001 | storage محل محاسبه تحلیل یا مدیریت Session نیست |
+| Monitoring | monitoring/health.py، heartbeat.py، logging_setup.py | سلامت/مشاهده‌پذیری عملیاتی طبق OPS-002 | health اتصال اولیه Phase 1 را به OPS-002 Phase 7–8 موکول نکن |
+| Backtesting | backtesting/data_source.py، replay.py، costs.py، walk_forward.py، metrics.py، report.py | replay، cost model، validation و گزارش بک‌تست | هزینه/metric در signal engine دوباره محاسبه نشود |
 
-قواعد معماری:
+**قواعد معماری:**
 
-- مدل‌های Domain نباید کتابخانه MetaTrader5 را import کنند.
-- Adapter مربوط به MT5 مسئول ترجمه API خارجی به قرارداد داخلی است؛ الگوریتم تحلیل در آن قرار نمی‌گیرد.
-- موتور تحلیل نباید مستقیماً Telegram، SQLite، IPC یا Chart API را فراخوانی کند.
-- Chart Adapter فقط خروجی canonical را نمایش می‌دهد و الگوریتم تشخیص را دوباره پیاده‌سازی نمی‌کند.
-- `__init__.py` صرفاً مرز package را مشخص می‌کند؛ محل پنهان‌کردن منطق نیست.
-- فایل‌های مبهم عمومی مانند `utils.py`، `helpers.py` و مدل تجمیعی بی‌مالک ایجاد نشوند.
-- هر فایل باید یک مسئولیت، ورودی/خروجی، وابستگی مجاز، سیاست خطا/امنیت و آزمون متناظر داشته باشد.
+1. جدول بالا با درخت هدف فعلی تطبیق داده شده؛ مسیرهای نامزد جدید فقط پیشنهادند و تا تصمیم رسمی، فایل محسوب نمی‌شوند.
+2. مدل‌های Domain نباید کتابخانه MetaTrader5 را import کنند؛ اتصال فقط از لایه MT5 عبور می‌کند.
+3. Adapter مسئول تبدیل مرز خارجی به قرارداد داخلی است؛ الگوریتم تحلیل، quality policy یا signal decision در آن قرار نمی‌گیرد.
+4. موتور تحلیل نباید مستقیماً Telegram، SQLite/storage، IPC یا Chart API را فراخوانی کند.
+5. Chart Adapter فقط خروجی canonical را نمایش می‌دهد و الگوریتم تشخیص را دوباره پیاده‌سازی نمی‌کند.
+6. فایل‌های مبهم عمومی مانند utils.py، helpers.py و مدل تجمیعی بی‌مالک ایجاد نشوند.
+7. هر فایل باید یک مسئولیت، ورودی/خروجی، وابستگی مجاز، سیاست خطا/امنیت و آزمون متناظر داشته باشد.
+8. اگر درخت هدف برای یک مسئولیت مسیر ندارد، ابتدا GAP در ماتریس ردیابی ثبت و سپس درخت از مسیر رسمی بازنگری شود؛ ایجاد فایل پیش‌دستانه ممنوع است.
 
 ## 8. ردیابی به تصمیم‌های رسمی و موارد باز
 
