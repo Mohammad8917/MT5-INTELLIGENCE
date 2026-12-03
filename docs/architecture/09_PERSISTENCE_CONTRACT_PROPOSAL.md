@@ -6,6 +6,7 @@
 - PROJECT_SPECIFICATION بخش ۸: ذخیره‌سازی و بازیابی.
 - OPS-001 در Decision Register: ذخیره‌سازی پایدار.
 - DATA-001: schema canonical پیام/داده.
+- Evidence Contract، EVID-C03/C04 و BASE-008: هویت/provenance شواهد تحلیلی؛ Persistence فقط reference و metadata را نگهداری می‌کند و identity/family/parent نمی‌سازد.
 - SEC-001: طبقه‌بندی و دسترسی.
 - Roadmap: Phase 7–8.
 
