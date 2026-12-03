@@ -1786,3 +1786,85 @@ SIG-003 و SIG-004 همچنان OPEN هستند. همه آستانه‌ها، ف
 - BT-001..004 همچنان OPEN هستند؛ هیچ فرمول/threshold/کف نمونه/هزینه‌ای در این ممیزی تصویب نشده است.
 
 **وضعیت این مرحله:** هشت مسیر Backtesting (ردیف‌های ۱۰۸ تا ۱۱۵ Target Tree) ردیابی شدند. یک مسیر فاقد mapping صریح، baseline_random.py، شناسایی شد و به GAP-08 موجود ارجاع داده شد؛ هیچ GAP یا Decision جدیدی ساخته نشد. هیچ آزمونی اجرا نشده است.
+
+
+### A.5.27. ممیزی بین‌دامنه‌ای هویت‌های canonical، Statusها، زمان و مالکیت (مرحله هفدهم)
+
+**هدف:** پس از ردیابی ۱۶۷ مسیر Target Tree، کنترل کنیم که یک مفهوم در چند دامنه با نام/معنای متفاوت دوباره تعریف نشود، یا چند شناسه/status/time domain به‌اشتباه یکی فرض نشوند. این بخش قرارداد یا schema جدید نمی‌سازد؛ crosswalk مالکیت و مواردی را که هنوز در DATA-001/تصمیم‌های مالک بازند تثبیت می‌کند.
+
+**مراجع:** Core §§2–7؛ Market Data §§11–23؛ Runtime §§24–25.9؛ Signal SIG-C01..C08؛ Evidence EVID-C01..C06؛ Chart CHART-C01..C07؛ Telegram TG-C01..C06؛ Persistence OPS1-C01..C05؛ Observability OPS2-C01..C04؛ Backtest BT-C01..C08؛ Security SEC-C01..C08؛ DATA-001، SYM-001، TF-001، HIST-001/002، BASE-008، SIG-001..004، CHART-001/002، IPC-001، TG-001، OPS-001/002؛ Matrix GAP-01..14 و DEL-G03..DEL-G12؛ A.5.5، A.5.17، A.5.21 و A.5.23..A.5.26.
+
+#### A.5.27.1. Crosswalk هویت‌ها و شناسه‌ها
+
+| مفهوم/شناسه | مرجع/مالک معنایی | تولیدکننده/مصرف‌کننده مجاز | موارد حل‌نشده و منع هم‌پوشانی |
+|---|---|---|---|
+| broker_context_id | Core §5؛ SYM-001؛ DATA-001 برای envelope | یک BrokerContext canonical؛ Session Owner آن را از محیط متصل مشاهده/ارائه می‌کند؛ History/Analysis/Chart/Backtest فقط reference می‌کنند. | scope یکتایی و lifecycle context هنوز باز است. با terminal_instance_id، account_identity_ref، server name یا session_incarnation_id یکی نیست؛ fingerprint اثبات هویت نیست. |
+| symbol_id / broker_symbol_name | Core §6؛ SYM-001؛ DATA-001 | SymbolIdentity مالک symbol_id و exact broker symbol name؛ discovery فقط metadata واقعی را می‌خواند؛ تمام consumerها ID canonical را مصرف می‌کنند. | broker_symbol_name رشته منبع است و به‌تنهایی identity نیست؛ symbol_id باید broker-context scoped و بدون fuzzy normalization باشد. Mapping/ID lifecycle هنوز OPEN است. |
+| timeframe_code / source_timeframe_code | Market Data §11؛ TF-001؛ DATA-001 | Timeframe model مالک کد canonical؛ adapter مقدار واقعی منبع را حفظ می‌کند؛ Analysis/Signal/Backtest/Chart مصرف‌کننده‌اند. | canonical timeframe با source timeframe یا derived/resampled timeframe یکی نیست؛ H2 و mapping واقعی باید در محیط هدف اثبات شود. TF-001 OPEN است. |
+| request_id / message_id / correlation_id / batch_id / sequence | DATA-001؛ Market Data §§20–21؛ Core §§2–4 و events.py؛ DEL-G03 | DATA-001 مالک schema/envelope؛ HistoryRequest تولیدکننده request_id؛ پاسخ چندبخشی batch_id؛ correlation زنجیره را متصل می‌کند؛ sequence فقط اگر منبع واقعی ارائه کند. | TST-A48/A55 و A.5.5: cardinality، uniqueness scope، parent-child، message-vs-request و batch/event relation هنوز نهایی نیست. این شناسه‌ها جایگزین یکدیگر نشوند؛ sequence ساختگی تولید نشود. |
+| task_run_id / session_incarnation_id | Runtime §§25.2–25.4؛ DATA-001 برای schema | Orchestrator/Task lifecycle مالک semantics task run؛ Session Owner مالک نسل اتصال؛ History/Response باید رابطه را طبق mapping مصوب حفظ کند. | درخت هدف مسیر Orchestrator ندارد؛ حضور این مفاهیم در Runtime به معنی schema نهایی نیست. رابطه با request_id/correlation_id و نحوه انتقال به HistoryResponse در TST-A47..A52 باز است. با terminal_instance_id یا broker_context_id یکی نیستند. |
+| candle_id / tick_id / snapshot_id / source_reference | Market Data §§12،16،21؛ DATA-001؛ HIST-001/002 | Candle/Tick model مالک معنای رکورد؛ Adapter source_reference و raw provenance را حفظ می‌کند؛ snapshot/batch برای مجموعه مشاهده‌شده است. | تولید/پایداری ID و رفتار same-key/different-payload، correction/revision و snapshot identity هنوز باز است. candle_id/tick_id با event_id/evidence_id یکی نیستند؛ oldest observed در batch به معنی oldest available واقعی نیست. |
+| event_id / event sequence / revision | Core events.py؛ DATA-001؛ DEL-G03 | Core/DATA-001 مرجع event envelope و wire representation؛ producer دامنه‌ای رخداد را ایجاد می‌کند؛ consumer فقط reference و ترتیب مصوب را حفظ می‌کند. | scope sequence، monotonicity، reset boundary، producer، revision و رابطه message_id با event_id هنوز روشن نیست (TST-A54). DEL-G03 شناسه Matrix است، نه Decision ID؛ event identity با signal/evidence/delivery attempt یکی نشود. |
+| evidence_id / evidence_family_id / parent reference | BASE-008؛ Evidence EVID-C03/C04؛ DATA-001 | Evidence subsystem مالک identity/family/parent/provenance؛ موتور تحلیل شاهد را تولید و به identity canonical ارجاع می‌دهد؛ ADAPT/Orchestrator/Signal/Chart/Backtest/IPC/Persistence فقط مصرف/انتقال می‌دهند. | BASE-008 و DATA-001 OPEN؛ registry/graph/provenance سه مسیر پیشنهادی‌اند نه سه تولیدکننده ID. parent/family lifecycle و correction/replay باز است. هیچ consumer شناسه جعلی یا family موازی نسازد. |
+| signal_id / signal lifecycle | SIG-003؛ Signal SIG-C02..C04؛ DATA-001 برای schema | SIG-003 تنها مالک signal_id، canonical signal record، قیمت‌ها و lifecycle؛ SIG-004 فقط timing/late-entry observation؛ Chart/Telegram/Backtest/Persistence مصرف‌کننده‌اند. | signal_id با evidence_id یا event_id یکی نیست. LATE_ENTRY نگاشت terminal ندارد مگر تصمیم مصوب؛ WATCH/PREPARING/TOUCH به‌تنهایی CONFIRMED نیستند. SIG-003 OPEN است. |
+| delivery event/idempotency key/attempt_id | TG-001؛ Telegram TG-C03/C04؛ DATA-001 برای شناسه‌های wire | TG event ارجاع به canonical signal/event/version دارد؛ Outbox وضعیت durable؛ Notifier ارسال؛ Reconciliation بررسی UNKNOWN. event identity و attempt identity جدا هستند. | uniqueness scope/idempotency key/attempt lifecycle و provider reconciliation باید در TG-001/DATA-001 تثبیت شوند. delivery status جایگزین signal lifecycle نیست؛ blind resend ممنوع. |
+| chart object_id / namespace | CHART-001؛ Chart CHART-C02/C04؛ chart/object_ids.py | Object ID module مالک identity/namespace اشیای تحت مالکیت برنامه؛ Adapter عملیات؛ MQL5 helper فقط اجرا/نمایش؛ manual user objects خارج از مالکیت برنامه. | object_id با signal_id/event_id یکی نیست، هرچند باید reference پایدار به source canonical داشته باشد. scope collision، ownership prefix و reconnect reconciliation هنوز CHART-001/DEL-G05 بازند. |
+| storage primary key / persistence reference | OPS-001؛ Persistence OPS1-C02/C03؛ DATA-001 و BASE-008 برای canonical IDs | OPS-001 مالک physical schema/key/transaction؛ repository فقط canonical identity و provenance را ذخیره می‌کند؛ Storage حق تولید identity/family/parent تحلیلی ندارد. | persistence row key با domain ID یکی فرض نشود؛ mapping/unique constraints، migration و replay policy در OPS-001 OPEN است. storage/schema.sql نسخه دوم DATA-001 نیست. |
+| backtest run identity/version | BT-C03/C06؛ BT-001..004؛ DATA-001 و BASE-008 برای داده/شواهد | Backtest run باید data/code/algorithm/config/split/cost assumptions را قابل بازسازی نگه دارد؛ BT-001..004 هرکدام مالک بخش خود هستند. | قرارداد نام/ساختار canonical run_id و relation آن با signal_id/evidence references صریح نیست. نام فایل یا report output شناسه رسمی ایجاد نمی‌کند؛ این موضوع در GAP-08 موجود بررسی شود. |
+
+#### A.5.27.2. Crosswalk دامنه‌های Status
+
+| Status domain | مرجع مالک | مرز غیرقابل‌ادغام |
+|---|---|---|
+| Execution Status | Core §2.1 | موفقیت اجرای موتور، اعتبار تشخیص یا تصمیم را اثبات نمی‌کند. |
+| Analysis Status | Core §2.2 | CANDIDATE/CONFIRMED/INVALIDATED/UNKNOWN درباره بلوغ تشخیص است؛ با execution یا signal lifecycle یکی نیست. |
+| Decision Status | Core §2.3 و Specification/SIG | WATCH/CONFIRMED/NO TRADE تصمیم سیستم است؛ CONFIRMED در namespace دیگر معنای متفاوت دارد. |
+| Session/connection status | Runtime §24؛ Session Owner | سلامت اتصال MT5 را بیان می‌کند؛ به‌معنی سلامت Task، داده یا process نیست. |
+| Task Execution / Task lifecycle | Runtime §25؛ DATA-001 | وضعیت اجرای هر SymbolTimeframeTask مستقل است؛ Execution Status عمومی و state machine داخلی Task نباید ادغام شوند. |
+| Record Validation / DataQuality / source_status | Market Data §§17–18، DATA-001، HIST-002 | اعتبار یک رکورد، کیفیت سری و نتیجه مستقیم API سه محور جدا هستند؛ source_status=SUCCESS تضمین کیفیت یا کفایت نیست. |
+| Signal lifecycle | SIG-003 و Specification §4 | lifecycle فقط در SIG-003؛ SIG-004 observation/timing می‌دهد و statusهای پیش‌سیگنال را خودسرانه terminal نمی‌کند. |
+| Delivery status | TG-001 و Telegram TG-C04 | SENT/UNKNOWN/retry وضعیت تحویل است، نه وضعیت signal؛ UNKNOWN پیش از resend باید reconcile شود. |
+| Chart operation result | CHART-C04/C06 | موفقیت/شکست رسم مستقل از Signal/Analysis status؛ failure نمایش نباید canonical status را تغییر دهد. |
+| Process/service health | OPS-002؛ Observability OPS2-C02/C03 | health summary فقط ابعاد منابع را جمع‌بندی می‌کند؛ مالک Session/Task/Storage/Delivery status را بازنویسی نمی‌کند. |
+| Backtest run / metric / sample adequacy | BT-C04؛ BT-001..004 | اجرای موفق run، صحت metric، کفایت نمونه یا پذیرش استراتژی را به‌تنهایی ثابت نمی‌کند. |
+| Storage integrity/recovery | OPS-001؛ OPS1-C03/C05 | integrity/recovery result مالک داده/تحلیل نیست؛ storage سالم بودن معنای business یا صحت signal را اثبات نمی‌کند. |
+
+**قاعده مشترک:** یک enum یا status فیزیکی در wire/storage ممکن است لازم باشد، اما هر مقدار باید namespace/domain، producer، consumer و mapping مصوب داشته باشد. یک نام مشترک مانند SUCCESS یا CONFIRMED مجوز ادغام معنا نیست.
+
+#### A.5.27.3. Crosswalk زمان و causal cutoff
+
+| زمان/مفهوم | مالک معنایی | مرز و مورد باز |
+|---|---|---|
+| Market/source event time | Market Data source model و DATA-001 | زمان رخداد بازار؛ با زمان دریافت یا زمان تصمیم یکی نیست. |
+| Receive/observed time | Market Data adapter/envelope و DATA-001 | زمان دریافت/مشاهده توسط برنامه؛ باید از source time جدا باشد. |
+| Availability/known-at time | DATA-001 و Evidence EVID-C04؛ هر مصرف‌کننده برای causal rule خود | زمانی که داده واقعاً برای تصمیم قابل‌دسترس بوده؛ timestamp بازار قدیمی به‌تنهایی اثبات availability تاریخی نیست. |
+| Confirmation time | مالک موتور/تشخیص مربوط و Evidence provenance | زمان تأیید pivot/تشخیص/سیگنال؛ از event time و processing time جداست. |
+| Processing/calculation time | اجرای موتور و Core/Runtime | زمان محاسبه؛ باید به نسخه/ورودی/اجرای مربوط متصل باشد. |
+| Decision cutoff | مصرف‌کننده تصمیم و Evidence EVID-C04؛ پیگیری محلی DEL-G09 | داده بعد از cutoff نباید به گذشته نشت کند؛ schema/cutoff رسمی هنوز DATA-001/BASE-008 نیاز دارد. |
+| Program clock vs MT5 source time | Core/global time source در برابر mt5/market_data/timeutil.py | tests/test_single_time_source.py ساعت برنامه را کنترل می‌کند؛ test_timeutil.py تبدیل timestamp منبع MT5 را. host local time مرجع بازار نیست. |
+
+**یافته:** زنجیره event/receive/availability/confirmation/processing/cutoff از نظر مفهومی در Market Data و Evidence شناخته شده، اما schema canonical و cardinality نهایی آن در DATA-001/BASE-008 باز است. وجود timeutil.py یا no-lookahead test، این schema را به‌تنهایی تصویب نمی‌کند.
+
+#### A.5.27.4. کنترل برخوردهای بین‌دامنه‌ای
+
+1. **Core vs Storage schema:** DATA-001 مالک schema canonical پیام/داده؛ OPS-001 مالک persistence schema و migration. Storage mapping/نگهداری می‌کند و schema wire دوم نمی‌سازد.
+2. **Core Events vs Evidence Graph vs Signal Trace:** event ordering/sequence در Core/DATA-001/DEL-G03؛ evidence identity/family/parent در BASE-008/Evidence؛ signal_id/lifecycle در SIG-003؛ decision_trace فقط referenceها را متصل می‌کند.
+3. **Session vs Guard vs Orchestrator vs Monitoring:** client.py مالک Session؛ Guard مسیر و مالک رسمی ندارد/GAP-02؛ Orchestrator مسیر و مالک فنی ندارد/GAP-14؛ monitoring/health مشاهده‌گر؛ heartbeat process Phase 1 owner unresolved و Session liveness نزد Session Owner است.
+4. **History Adapter vs Record Validator vs Series Quality vs Adaptive Lookback:** Adapter مسیر ندارد/GAP-01؛ validator.py فقط record; evaluator سری مسیر ندارد/GAP-04؛ adaptive_lookback.py فقط window/request sizing/LOOK-001؛ هیچ‌کدام جای دیگری را نمی‌گیرد.
+5. **Analysis vs Selector vs Signal:** موتور تخصصی خروجی خود؛ detector رژیم مالک unresolved؛ ADAPT-001 selector؛ SIG-001 scoring؛ SIG-002 conflict؛ SIG-003 canonical signal/lifecycle؛ SIG-004 timing. هر موتور حق محاسبه/رأی/identity مالک دیگر را ندارد.
+6. **Signal price vs Chart/Telegram vs Backtest cost:** SIG-003 قیمت canonical؛ Chart/Telegram فقط نمایش؛ BT-002 هزینه تاریخی را یک‌بار اعمال می‌کند؛ S3S4-G08 مالک anti-double-charge.
+7. **Chart Python vs MQL5 helper:** chart/adapter.py mapping canonical؛ object_ids.py identity؛ layers.py display; MQL5 ChartObjects.mqh فقط helper سمت terminal؛ IPC-001 Phase 6. هیچ محاسبه تحلیل یا signal در helper تکرار نشود.
+8. **Telegram Outbox vs Persistence:** TG-001 مالک delivery state/Outbox workflow؛ OPS-001 مالک DB transaction/durability؛ DEL-G07 فقط atomicity ثبت canonical event + enqueue؛ remote send و UNKNOWN reconciliation در DEL-G08/TG-C04.
+9. **Security vs channel owners:** SEC-001 مالک policy classification/secret/redaction/access/fail-closed؛ هر sink/consumer مجری policy است، نه مالک policy موازی. Logging امن Phase 1 نباید به OPS-002 Phase 7–8 موکول شود.
+10. **Read-only invariant:** ممنوعیت سفارش در Specification/Core و مرزهای MT5/Chart/IPC/Backtest پابرجاست؛ probe یا fake adapter و تست منفرد جای کنترل سراسری no-orders را نمی‌گیرد.
+
+#### A.5.27.5. موارد باز و طبقه‌بندی نهایی
+
+- **تصمیم/schema باز:** DATA-001، SYM-001، TF-001، HIST-001/002، BASE-008، SIG-001..004، CHART-001/002، IPC-001، TG-001، OPS-001/002 و BT-001..004 همچنان وضعیت رسمی OPEN خود را دارند.
+- **مسیر/مالک اجرایی باز:** History Adapter، Series Quality evaluator، Orchestrator/Task، Application Instance Guard؛ Trend Structure، Equal Levels، Regime Detector، indicator/candle-strength feature، Entry Path و heartbeat process Phase 1.
+- **Crosswalk/نوع وابستگی باز:** message/request/batch/task/session identity; event/sequence/revision; evidence family/parent lifecycle; status mappings; availability/cutoff; replay run identity; baseline_random; replay/data-source/report file mapping.
+- **اثبات اجرایی باز:** هیچ نتیجه این بخش به معنی اجرای کد یا تست، real MT5/Telegram/Chart/Database acceptance، یا عبور از Gate نیست.
+
+**عدم ایجاد شکاف موازی:** یافته‌ها به DATA-001، GAP-01/02/03/04/05/07/08/09/11/12/14، DEL-G03..DEL-G12 و S3S4-G05/G08/G10 ارجاع می‌شوند. در این مرحله GAP/Decision جدیدی ایجاد نشده و هیچ وضعیت رسمی تغییر نکرده است.
+
+**وضعیت این مرحله:** crosswalk هویت‌ها، statusها، زمان و برخوردهای مالکیت بین دامنه‌ها انجام شد. این بخش فقط ممیزی هم‌پوشانی و مرجعیت است؛ هیچ schema، enum، ID lifecycle، timestamp rule، dependency رسمی یا الگوریتم جدیدی Approved نشده است.
