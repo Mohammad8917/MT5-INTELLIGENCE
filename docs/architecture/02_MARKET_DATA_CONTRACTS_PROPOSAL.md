@@ -140,17 +140,18 @@
 
 هیچ مقدار عددی برای freshness، gap tolerance، حداقل history یا timeout در این سند تعیین نمی‌شود.
 
-## 15. نقشه ردیابی سطح‌بالا به تصمیم‌های رسمی
+## 15. ردیابی به تصمیم‌های رسمی
 
-| تصمیم رسمی | موضوع افزوده‌شده در این نسخه | وضعیت رسمی |
-|---|---|---|
-| TF-001 | کد canonical، اجرای موازی وظایف، عدم substitution و فهرست پیش‌فرض | باز |
-| DATA-001 | Candle schema، timestamp provenance، OHLC و versioning | باز |
-| HIST-001 | source history، pagination، Max bars و oldest available | باز |
-| HIST-002 | freshness، gap، duplicate، sufficiency و bar state | باز |
-| CHART-002 | تفاوت history API با کندل‌های بارگذاری‌شده روی چارت | باز |
+ردیابی کامل شناسه‌های رسمی در [ARCHITECTURE_TRACEABILITY_MATRIX.md](../ARCHITECTURE_TRACEABILITY_MATRIX.md) نگهداری می‌شود. این بخش جدول دوم یا کپی وضعیت تصمیم‌ها ایجاد نمی‌کند.
 
-**یادداشت الحاق:** این بخش‌ها ادامه همان پیش‌نویس هستند؛ قراردادهای قبلی تکرار یا جایگزین نشده‌اند. این الحاق به‌تنهایی تصمیم رسمی جدید، Gate approval یا مجوز پیاده‌سازی ایجاد نمی‌کند.
+ارجاع‌های اصلی حوزه داده:
+- TF-001: قرارداد Timeframe، بخش ۱۱؛
+- DATA-001: مدل‌های Candle/Tick و HistoryRequest/Response، بخش‌های ۱۲، ۱۶ و ۲۰–۲۱؛
+- HIST-001: دریافت تاریخچه و Adapter، بخش‌های ۲۰–۲۳؛
+- HIST-002: DataQuality، بخش‌های ۱۷–۱۹؛
+- CHART-002: مرز داده تحلیلی و منبع کندل چارت، قرارداد Chart Consumer.
+
+مقدار و وضعیت این تصمیم‌ها فقط از Decision Register خوانده می‌شود؛ هیچ موردی در این سند Approved نمی‌شود.
 
 ## 16. قرارداد Tick
 
