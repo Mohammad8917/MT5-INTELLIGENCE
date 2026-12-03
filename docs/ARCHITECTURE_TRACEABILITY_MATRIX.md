@@ -67,6 +67,36 @@
 | GAP-13 | بسته معماری هنوز معیار یکنواخت برای هر قرارداد ندارد. | برای هر قرارداد: scope, owner, inputs, outputs, invariants, status domain, errors, security, versioning, dependencies, evidence, tests, open items. | Architecture governance | DATA-001, SEC-001, all decisions | checklist یکسان، traceable requirement IDs و بازبینی مستقل قبل از پذیرش. |
 | GAP-14 | درخت هدف، محل مسئولیت orchestration، Task lifecycle و هماهنگی چندتایم‌فریمی را مشخص نکرده است. | پیش از Phase 1/2 یک application/orchestration boundary طراحی شود؛ مسئولیت scheduler، Task identity، cancellation و event fan-out از MT5 adapter و analysis engine جدا بماند. | Architecture / TF-001 و DATA-001 | TF-001, DATA-001, HIST-001, HIST-002 | هر Task یک مالک lifecycle؛ Session Owner تنها مالک اتصال؛ هیچ فایل یا scheduler موازی بدون اصلاح درخت هدف ایجاد نشود. |
 
+## 3. شکاف‌های تحویل، سیگنال و چرخه عمر
+
+این جدول مرجع یگانه شکاف‌های تفصیلی کشف‌شده در ممیزی A.3 و A.4 است. دفتر ممیزی فقط به این شناسه‌ها ارجاع می‌دهد؛ جزئیات در دو محل تکرار نمی‌شوند.
+
+| شناسه | شکاف | مالک/مرجع لازم | معیار بسته‌شدن |
+|---|---|---|---|
+| S3S4-G01 | معیار تشخیص همان setup در برابر setup تازه | SIG-003؛ schema هویت در DATA-001 | معیارهای identity، تغییر setup و حفظ/تولید signal_id صریح و آزموده شوند. |
+| S3S4-G02 | جدول انتقال lifecycle و پیش‌شرط هر انتقال | SIG-003 و PROJECT_SPECIFICATION | transitionهای مجاز/غیرمجاز، owner، cause و رفتار event تکراری ثبت و آزموده شوند. |
+| S3S4-G03 | معنای رسمی LATE_ENTRY و نگاشت آن | SIG-004 با هماهنگی SIG-003 | outcome/reason/event/lifecycle بودن مشخص شود؛ هیچ نگاشت ضمنی باقی نماند. |
+| S3S4-G04 | مرز WATCH/PREPARING/TOUCH_ENTRY_ZONE با CANDIDATE و signal_id | SIG-004، SIG-003 و DATA-001 | namespace و لحظه ایجاد هویت مشخص شود؛ statusها ادغام نشوند. |
+| S3S4-G05 | مالک دقیق انتخاب مسیر ورود در برابر ADAPT-001 | ADAPT-001 و SIG-004 | ADAPT-001 مالک ماتریس مرجع؛ SIG-004 مصرف‌کننده یا owner فقط با تصمیم رسمی مشخص شود. |
+| S3S4-G06 | تفکیک انقضای فرصت از EXPIRED در lifecycle | SIG-004 و SIG-003 | پیش‌سیگنال و سیگنال lifecycle‌دار مسیر مستقل و بدون signal_id جعلی داشته باشند. |
+| S3S4-G07 | فرمول و قواعد محاسبه/گردکردن Entry، SL، TP و R:R | SIG-003؛ داده مرجع از SYM-001 و DATA-001 | یک محاسبه canonical، precision/tick-size policy و آزمون مرزی مصوب شود. |
+| S3S4-G08 | جلوگیری از دوباره‌شماری هزینه‌ها | BT-002 و SIG-003 | مالک و محل اعمال هر هزینه یک‌بار مشخص شود؛ هیچ کسر تکراری رخ ندهد. |
+| S3S4-G09 | زمان مرجع محاسبه و جلوگیری از استفاده از داده بعد از لحظه تصمیم | DATA-001، Candle/Tick و SIG-003/004 | این موضوع با DEL-G09 ادغام شده است؛ فقط همان شناسه مرجع پیگیری است. |
+| S3S4-G10 | وابستگی‌های رسمی SIG-003 | Decision Register و مالک تصمیم | وابستگی‌های خالی/نامشخص پیش از Phase 4 با impact analysis تعیین تکلیف شوند. |
+| DEL-G03 | revision و ترتیب رخدادها برای جلوگیری از اعمال رخداد قدیمی روی وضعیت جدید | DATA-001، SIG-003، TG-001 | sequence/version/correlation scope و stale-event handling مشخص و آزموده شود. |
+| DEL-G04 | snapshot پیام و اتصال اعلان به نسخه دقیق رکورد canonical | DATA-001 و TG-001 | هر اعلان به signal/event/version غیرقابل‌ابهام متصل باشد؛ تغییر بعدی معنای اعلان قبلی را عوض نکند. |
+| DEL-G05 | هویت اشیای چارت و reconciliation پس از reconnect | CHART-001/002 و IPC-001 | object ID پایدار، مالکیت اشیا، update/delete و rebuild بدون duplicate آزموده شود. |
+| DEL-G06 | idempotency identity برای event/destination/channel و تفکیک event از attempt | TG-001 و DATA-001 | uniqueness scope و attempt identity صریح و قابل آزمون باشد. |
+| DEL-G07 | atomicity بین ذخیره canonical event و ثبت outbox | OPS-001 و TG-001 | crash بین write و dispatch موجب lost/duplicate event نشود. |
+| DEL-G08 | reconciliation وضعیت UNKNOWN و منبع حقیقت تحویل خارجی | TG-001 و OPS-001 | شواهد تعیین SENT/NOT SENT مشخص؛ resend کور ممنوع و آزموده شود. |
+| DEL-G09 | semantics زمان رخداد، ثبت، تحویل، مشاهده و تأیید | DATA-001، SIGها، CHART و TG | زمان‌ها از هم تفکیک، timezone/provenance روشن و no-look-ahead اثبات شود. |
+
+## 4. شناسه‌های ادغام‌شده و حفظ سابقه
+
+- S3S4-G09 حذف نشده است؛ موضوع آن با DEL-G09 در یک مالک و یک مسیر پذیرش ادغام شده تا دو شکاف هم‌معنا ایجاد نشود.
+- جزئیات A.3 و A.4 در دفتر ممیزی به این جدول منتقل شده‌اند؛ شناسه‌ها و آزمون‌های ممیزی مستقل حفظ می‌شوند.
+- این شناسه‌ها محلی‌اند و Decision Register ID نیستند.
+
 ## 3. قاعده نگهداری
 
 - ماتریس، وضعیت رسمی تصمیم‌ها را تکرار نمی‌کند؛ وضعیت فقط در Register است.
