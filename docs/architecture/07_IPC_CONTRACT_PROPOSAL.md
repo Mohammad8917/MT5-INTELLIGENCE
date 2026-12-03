@@ -5,6 +5,7 @@
 ## IPC-C01 — مراجع و دامنه
 - IPC-001 در Decision Register مرجع انتخاب روش ارتباط است.
 - DATA-001 مالک schema canonical و versioning پیام است.
+- Evidence Contract، EVID-C03/C04 و BASE-008 مالک هویت/provenance شواهد تحلیلی‌اند؛ IPC فقط reference موجود را بدون تفسیر/تولید هویت منتقل می‌کند.
 - SEC-001 مالک طبقه‌بندی، secret و کنترل انتشار.
 - Roadmap Phase 6 موعد ارتباط مستقل را تعیین می‌کند.
 
