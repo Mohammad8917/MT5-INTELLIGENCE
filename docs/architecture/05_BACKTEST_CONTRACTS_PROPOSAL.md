@@ -23,7 +23,7 @@
 
 ## BT-C03 — قرارداد ورودی
 - داده تاریخی canonical با symbol/timeframe/time provenance و کیفیت مشخص.
-- سیگنال/رویدادهای canonical با signal_id، زمان قابل‌دسترسی، نسخه الگوریتم و قواعد.
+- سیگنال/رویدادهای canonical با signal_id، زمان قابل‌دسترسی، نسخه الگوریتم و قواعد؛ اگر evidence_id/family/provenance تحلیلی وجود دارد، فقط طبق Evidence Contract، EVID-C03/C04 و BASE-008 مصرف شود و بک‌تست شناسه موازی نسازد.
 - تنظیمات و فرض‌های بک‌تست نسخه‌دار.
 - منبع داده، محدودیت coverage، gap، spread و فرض‌های غیرقابل‌دسترسی باید همراه run ثبت شوند.
 
