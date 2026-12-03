@@ -871,6 +871,122 @@ SIG-003 و SIG-004 همچنان OPEN هستند. همه آستانه‌ها، ف
 
 **وضعیت این مرحله:** پنج مسیر سیگنال به assertionهای پیشنهادی تفکیک شدند. تصمیم‌های SIG-001..004، GAP-07 و S3S4-G03..G08 هیچ تغییری نکردند؛ هیچ فایل هدف یا تست اجرایی ایجاد/اجرا نشد؛ هیچ مالک رسمی، enum، فرمول، threshold یا transition جدید تصویب نشد. برای ادعای پوشش، هر assertion باید به requirement/decision، مالک یکتا، fixture، سناریوی خطا، command، artifact، نتیجه و بازبین مستقل متصل شود.
 
+
+### A.5.14. تفکیک assertionهای Chart، Telegram و Persistence (مرحله پنجم)
+
+**دامنه:** مسیرهای ۳۹ تا ۴۵ جدول A.5.9:
+- `tests/chart/test_object_ids.py`
+- `tests/telegram/test_formatter.py`، `test_outbox.py`، `test_retry_unknown.py`
+- `tests/storage/test_repository.py`، `test_integrity.py`، `test_recovery.py`
+
+**مراجع تطبیق:** PROJECT_SPECIFICATION بخش‌های ۵ تا ۸ و ۱۱؛ Decision Register ردیف‌های CHART-001/002، TG-001 و OPS-001؛ Chart Contract CHART-C01..C07؛ Telegram Contract TG-C01..C06؛ Persistence Contract OPS1-C01..C05؛ Evidence Contract EVID-C03..C05؛ Matrix و شکاف‌های GAP-09، GAP-11، GAP-12 و DEL-G04 تا DEL-G10. این بخش فقط assertionهای ممیزی را تفکیک می‌کند؛ policy یا مالکیت رسمی جدید نمی‌سازد.
+
+**قاعده مشترک:** Chart نمایش canonical را مدیریت می‌کند؛ Telegram تحویل event canonical را؛ Persistence دوام/ذخیره‌سازی را. وضعیت نمایش، وضعیت تحویل، lifecycle سیگنال و وضعیت ذخیره‌سازی چهار دامنه جدا هستند. هیچ‌یک حق تغییر مالکیت دیگری را ندارند. معیارهای یکپارچه outbox فقط در DEL-G07 پیگیری می‌شوند تا در تست Telegram و Storage دو بار مالک پذیرش نسازند.
+
+#### A.5.14.1. `tests/chart/test_object_ids.py` — CHART-001 / DEL-G05 / GAP-09
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت و شواهد |
+|---|---|---|
+| CHOBJ-01 — stable identity | object ID برای رکورد canonical یکسان، در محدوده scope مصوب، قابل بازتولید باشد و collision قابل تشخیص شود. | Object ID module در CHART-C02؛ schema و canonical identity از DATA-001/Signal می‌آید. |
+| CHOBJ-02 — namespace ownership | فقط اشیای namespace/ID متعلق به برنامه update/delete شوند؛ شیء دستی یا متعلق به ابزار دیگر دست‌نخورده بماند. | CHART-C04؛ تشخیص مالکیت باید با fixture اشیای دستی، متعلق به برنامه و collision آزموده شود. |
+| CHOBJ-03 — duplicate draw prevention | اجرای مجدد draw یا replay همان رکورد، object duplicate نسازد. | CHART-C04 و DEL-G05؛ object identity با signal_id/evidence_id یکی فرض نشود. |
+| CHOBJ-04 — reconnect reconciliation | پس از restart/reconnect، اشیای موجود با ID canonical تطبیق داده شوند؛ object قدیمی/نامرتبط بی‌دلیل حذف نشود. | DEL-G05؛ reconciliation اشیای چارت با Telegram outbox یا Persistence recovery یکی نیست. |
+| CHOBJ-05 — chart/symbol/timeframe isolation | تغییر chart، symbol یا timeframe باعث رسم/حذف روی چارت اشتباه نشود و object به منبع/context معتبر متصل بماند. | CHART-001/002 و DATA-001؛ انتخاب chart و source snapshot هنوز تابع تصمیم‌های باز است. |
+| CHOBJ-06 — display failure isolation | خطای create/update/delete نمایش، status یا lifecycle canonical analysis/signal را تغییر ندهد؛ خطای نمایش جدا ثبت شود. | CHART-C04/C06؛ Chart مصرف‌کننده است، نه producer وضعیت سیگنال. |
+| CHOBJ-07 — user interaction preservation | تغییر دستی کاربر یا خاموش‌کردن لایه نمایشی، محاسبه/provenance/سیگنال را تغییر ندهد و کنترل نمای چارت بدون مجوز صریح اعمال نشود. | CHART-C04/C05 و Specification §5؛ تغییر timeframe/scroll/zoom طبق CHART-001 است. |
+
+**مورد باز:** `chart/object_ids.py` مالک مفهومی هویت نمایشی است؛ اما الگوریتم namespace، scope یکتایی، تطبیق بعد از restart و سیاست برخورد با objectهای orphan هنوز مقدار/معیار مصوب ندارند. هیچ کدام را نباید از نام فایل یا از signal_id حدس زد.
+
+#### A.5.14.2. `tests/telegram/test_formatter.py` — TG-001 / SIG-003 producer
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت و شواهد |
+|---|---|---|
+| TGFMT-01 — canonical event only | Formatter فقط event/version canonical را دریافت و نمایش دهد؛ event ناقص/نامعتبر بدون برچسب یا وضعیت جعلی کامل نشود. | TG-C02/C03؛ Signal/SIG-003 مالک event و lifecycle است. |
+| TGFMT-02 — no recalculation or mutation | متن پیام، Entry/SL/TP، score، R:R، status یا timestamp را محاسبه یا تغییر ندهد. | TG-C02/C03؛ محاسبه قیمت SIG-003 و scoring SIG-001 است. |
+| TGFMT-03 — field consistency | فیلدهای مجاز پیام با canonical source برابر باشند؛ نسخه و signal_id صحیح به پیام متصل باشد. | Specification §§6–7 و TG-C03؛ Chart/Telegram باید یک منبع canonical مصرف کنند. |
+| TGFMT-04 — state/event distinction | هشدار TOUCH_ENTRY_ZONE یا WATCH/PREPARING به‌صورت تأیید قطعی BUY/SELL نمایش داده نشود. | SIG-C04، TG-C03 و Specification §6؛ Formatter حق ارتقای status ندارد. |
+| TGFMT-05 — missing/unknown values | مقدار مفقود، UNKNOWN یا نامعتبر با متن ساختگی/صفر/مقدار پیش‌فرض جایگزین نشود. | DATA-001 و Core status؛ fallback نمایش باید از policy مالک بیاید. |
+| TGFMT-06 — secret and sensitive-data exclusion | BOT_TOKEN، رمز MT5 و secret/diagnostic ممنوع وارد متن یا log formatter نشود. | SEC-001 و TG-C05؛ این آزمون مکمل تست سراسری `tests/test_no_secrets.py` است، نه مالک دوم policy امنیت. |
+
+**محدودیت:** Formatter test فقط ساخت متن را می‌سنجد؛ تحویل به Telegram، idempotency، دوام Outbox یا reconciliation را اثبات نمی‌کند.
+
+#### A.5.14.3. `tests/telegram/test_outbox.py` — TG-001 / OPS-001 / DEL-G04 و DEL-G07
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت و شواهد |
+|---|---|---|
+| TGO-01 — canonical event persistence | event قابل ارسال همراه با signal_id، event/version و idempotency reference لازم به Outbox سپرده شود. | Outbox در TG-C02؛ schema ذخیره‌سازی و transaction در OPS-001/DATA-001. |
+| TGO-02 — atomic enqueue boundary | مرز ثبت canonical event و enqueue به‌گونه‌ای آزموده شود که crash بین آن‌ها event را بی‌صدا گم یا دو بار ایجاد نکند. | معیار atomicity بین producer و outbox فقط DEL-G07؛ از تکرار همین معیار به‌عنوان مالک مستقل در DEL-G10 جلوگیری شود. |
+| TGO-03 — delivery state separation | وضعیت PENDING/SENDING/SENT/UNKNOWN/FAILED در دامنه تحویل بماند و با lifecycle سیگنال یا integrity ذخیره‌سازی یکی نشود. | TG-C04 و Specification §6؛ status تحویل با signal lifecycle متفاوت است. |
+| TGO-04 — idempotent enqueue | enqueue/replay یک event canonical، رکورد ارسال تکراری نسازد؛ idempotency key از شناسه مصوب بیاید. | TG-C04، DATA-001 و DEL-G06؛ روش تولید key هنوز تابع تصمیم مالک است. |
+| TGO-05 — durable recovery | پس از restart، eventهای ناتمام با هویت/وضعیت قابل بازیابی بمانند؛ SENT دوباره ارسال نشود. | TG-C04 و OPS-001؛ recovery فیزیکی/transaction در Storage، semantics تحویل در Telegram. |
+| TGO-06 — partial write and storage fault | crash، partial write، disk full و permission denied در Outbox به نتیجه قابل تشخیص برسند؛ موفقیت ارسال از موفقیت ذخیره‌سازی جدا باشد. | DEL-G07 برای atomicity تحویل؛ DEL-G10 برای persistence عمومی. |
+| TGO-07 — consumer immutability | Outbox payload canonical را بدون ساخت signal_id/evidence identity یا تغییر قیمت/status نگهداری کند. | SIG-C03، EVID-C05 و OPS1-C02/C03. |
+
+**مرز مهم:** TG-C02 مالک مفهومی Outbox و delivery state است؛ OPS1-C02 مالک repository/transaction پایدار. تست Outbox نباید موتور ذخیره‌سازی موازی تعریف کند و تست Repository نیز نباید policy ارسال Telegram را تصاحب کند.
+
+#### A.5.14.4. `tests/telegram/test_retry_unknown.py` — TG-001 / DEL-G06 / DEL-G08
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت و شواهد |
+|---|---|---|
+| TGUNK-01 — timeout after possible send | اگر پاسخ API نامعلوم باشد، نتیجه UNKNOWN ثبت شود و ارسال مجدد کور انجام نشود. | TG-C04 و DEL-G08؛ timeout به‌تنهایی شکست قطعی ارسال را ثابت نمی‌کند. |
+| TGUNK-02 — reconciliation before retry | پیش از retry در وضعیت UNKNOWN، وضعیت مقصد/پیام با روش reconciliation قابل ردیابی بررسی شود. | Reconciliation در TG-C02؛ معیارهای آن در DEL-G08؛ API capability و محدودیت‌های provider باید شاهد داشته باشند. |
+| TGUNK-03 — duplicate prevention | اگر ارسال اول در مقصد موفق بوده ولی پاسخ از دست رفته، retry موجب پیام تکراری نشود. | DEL-G06/DEL-G08؛ idempotency سمت مقصد و سمت برنامه باید جدا سنجیده شوند. |
+| TGUNK-04 — retry classification | خطای قطعی قابل retry، خطای دائمی، rate limit و نتیجه نامعلوم از هم تفکیک شوند؛ policy عددی از TG-001 بیاید. | TG-C04؛ این دفتر تعداد تلاش، backoff یا سقف زمانی تعیین نمی‌کند. |
+| TGUNK-05 — retry_after / rate limit | پاسخ rate limit و زمان retry پیشنهادی provider طبق policy مصوب مدیریت و در trace ثبت شود. | Specification §6 و TG-001؛ عدد/رفتار نهایی هنوز باز است. |
+| TGUNK-06 — stale/duplicate worker | دو worker یا اجرای هم‌زمان نتوانند یک event را بدون claim/lock/idempotency معتبر دوبار ارسال کنند. | TG-C04 و OPS-001 transaction/uniqueness؛ concurrency policy هنوز باید مشخص شود. |
+| TGUNK-07 — delivery vs signal status | failure/retry/UNKNOWN هیچ lifecycle یا outcome سیگنال را تغییر ندهد. | TG-C04 و SIG-C04؛ Telegram فقط delivery را مالک است. |
+
+**مورد باز:** امکان فنی reconciliation برای هر وضعیت Telegram باید با شواهد provider/PoC بررسی شود؛ اگر مقصد امکان تشخیص پیام ارسال‌شده را ندهد، سیاست UNKNOWN باید محدودیت را صریح کند، نه اینکه ارسال مجدد را موفق/بی‌خطر فرض کند. GAP-11 و DEL-G08 محل پیگیری موجودند؛ GAP جدید لازم نیست.
+
+#### A.5.14.5. `tests/storage/test_repository.py` — OPS-001 / DATA-001 / DEL-G10
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت و شواهد |
+|---|---|---|
+| STOR-REP-01 — canonical model persistence | repository مدل canonical و نسخه/metadata لازم را بدون تغییر معنای schema پیام DATA-001 ذخیره و بازیابی کند. | OPS1-C02/C03؛ schema پیام در DATA-001 و schema persistence در OPS-001. |
+| STOR-REP-02 — identity preservation | signal_id، event/version و evidence referenceهای canonical در round-trip تغییر نکنند؛ شناسه جدید جعل نشود. | SIG-003، EVID-C03/C05 و DATA-001؛ Persistence فقط نگهدارنده است. |
+| STOR-REP-03 — transaction atomicity | write چندبخشی یا transaction در commit/rollback رفتار اتمیک و قابل اثبات داشته باشد. | OPS1-C03 و DEL-G10؛ Outbox producer/consumer atomicity به‌طور اختصاصی DEL-G07 است. |
+| STOR-REP-04 — uniqueness and idempotent replay | unique key و replay تکراری طبق schema/decision مصوب از duplicate جلوگیری کنند؛ scope کلید حدس زده نشود. | OPS-001/DATA-001؛ semantics idempotency هر دامنه از مالک همان دامنه می‌آید. |
+| STOR-REP-05 — version/migration compatibility | migration از نسخه پشتیبانی‌شده به نسخه جدید، داده و referenceها را حفظ کند و rollback/ناسازگاری آشکار باشد. | OPS1-C03؛ فناوری DB و سیاست migration هنوز باز است. |
+| STOR-REP-06 — separation of data domains | raw history، snapshot، analysis result، signal lifecycle و delivery state از نظر نوع/منشأ قابل تفکیک بمانند. | DATA-001، Evidence، Signal، Telegram و OPS-001؛ Repository نباید مالک قواعد دامنه‌ای شود. |
+
+#### A.5.14.6. `tests/storage/test_integrity.py` — OPS-001 / DEL-G10
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت و شواهد |
+|---|---|---|
+| STOR-INT-01 — structural integrity | رکورد/رابطه شکسته، reference مفقود، constraint violation یا corruption قابل تشخیص باشد. | Integrity module در OPS1-C02؛ معیارهای دقیق schema از OPS-001/DATA-001. |
+| STOR-INT-02 — referential integrity | رابطه signal/event/evidence و parent referenceهای ذخیره‌شده حفظ و ارجاع شکسته آشکار شود. | OPS-001 نگهداری می‌کند؛ Evidence/Signal مالک معنا و هویت است. |
+| STOR-INT-03 — corruption detection | corruption، partial write و ناسازگاری نسخه با آزمون منفی قابل تشخیص باشد؛ سالم‌بودن فقط از بازشدن DB نتیجه نشود. | DEL-G10 و OPS1-C05؛ fixture خرابی و artifact باید ثبت شود. |
+| STOR-INT-04 — no silent repair | سیستم داده ناسازگار را بی‌ردپا اصلاح/حذف یا معتبر اعلام نکند؛ quarantine/repair فقط با policy مصوب انجام شود. | OPS-001؛ روش quarantine/recovery هنوز تصمیم نشده است. |
+| STOR-INT-05 — evidence and history provenance | integrity check هویت/منشأ داده را حفظ کند و با تولید identity/family یا بازنویسی provenance آن را «ترمیم» نکند. | EVID-C03/C04/C05 و BASE-008. |
+| STOR-INT-06 — operational fault separation | disk full، permission denied، read-only، locked DB و corruption نتایج متمایز و قابل مشاهده داشته باشند. | OPS1-C05؛ taxonomy/وضعیت نهایی باید از قرارداد مالک بیاید. |
+
+#### A.5.14.7. `tests/storage/test_recovery.py` — OPS-001 / OPS-003 / DEL-G10
+
+| assertion پیشنهادی | شرط قابل آزمون | مرز مالکیت و شواهد |
+|---|---|---|
+| STOR-REC-01 — backup/restore fidelity | backup معتبر روی محیط پاک restore شود و تعداد/هویت/نسخه رکوردهای canonical با manifest قابل تطبیق باشد. | OPS-001 مالک داده/backup؛ OPS-003 مالک runbook نصب/عملیات، نه صحت محتوای DB. |
+| STOR-REC-02 — crash recovery | crash در مراحل مختلف write/recovery به وضعیت سازگار برسد؛ transaction ناقص به‌عنوان commit موفق تلقی نشود. | OPS1-C03/C05 و DEL-G10؛ سناریوها باید محل crash را دقیق ثبت کنند. |
+| STOR-REC-03 — partial/corrupt backup | backup ناقص، قدیمی، ناسازگار یا دستکاری‌شده شناسایی شود و restore بی‌قید انجام نشود. | OPS-001/SEC-001؛ integrity و authenticity backup باید با policy مصوب سنجیده شوند. |
+| STOR-REC-04 — recovery idempotency | اجرای دوباره recovery یا restart حین recovery داده/رویداد تکراری یا حذف ناخواسته ایجاد نکند. | OPS-001 و DATA-001؛ دامنه idempotency و نقطه commit باید مشخص شود. |
+| STOR-REC-05 — secret separation | backup/restore موجب افشای secret، token یا رمز MT5 در فایل عمومی/log نشود. | SEC-001 و OPS-001؛ مکمل `tests/test_no_secrets.py` است، نه مالک دوم سیاست Secret. |
+| STOR-REC-06 — application runbook boundary | مراحل نصب/راه‌اندازی/راهنمای کاربر از recovery داده و DB تفکیک شوند؛ اجرای runbook جایگزین اثبات restore نیست. | OPS-003 در برابر OPS-001؛ معیار مستندات/نصب در قرارداد Installation است. |
+| STOR-REC-07 — recovery evidence | نسخه DB/schema، نسخه backup، زمان، محیط، command، نتیجه و بازبین ثبت شود؛ restore روی همان نسخه منبع به‌تنهایی سازگاری نسخه‌های دیگر را ثابت نمی‌کند. | OPS1-C05 و معیار شواهد Decision Register. |
+
+#### A.5.14.8. موارد باز، هم‌پوشانی و معیار تکمیل
+
+1. **Chart object identity:** CHART-C02/C04 مرز مفهومی object ID و preservation را مشخص می‌کند؛ scope یکتایی، namespace، orphan cleanup و reconciliation هنوز معیار/پارامتر مصوب ندارند. پیگیری در DEL-G05/GAP-09 است.
+2. **Telegram formatter:** فقط canonical event را نمایش می‌دهد؛ آزمون formatter نباید تحویل، retry یا persistence را به خود نسبت دهد.
+3. **Outbox atomicity:** Outbox مسئول تحویل و idempotency event است؛ OPS-001 مسئول transaction/storage. معیار atomic enqueue/send در DEL-G07 مرجع یگانه است و نباید بین DEL-G07 و DEL-G10 دو بار مالک پذیرش بسازد.
+4. **UNKNOWN:** UNKNOWN نتیجه نامعلوم است، نه FAILED قطعی و نه SENT قطعی. قابلیت reconciliation باید با محدودیت واقعی Telegram اثبات شود؛ DEL-G08 مرجع موجود است.
+5. **Retry:** idempotency event، retry و reconciliation سه مفهوم مرتبط اما جدا هستند؛ DEL-G06 و DEL-G08 باید با TG-001 هماهنگ شوند؛ عدد یا backoff حدس زده نمی‌شود.
+6. **Persistence:** OPS-001 مالک دوام، schema ذخیره‌سازی، transaction، migration، integrity و recovery است؛ DATA-001 مالک schema پیام canonical. هیچ‌یک نباید schema دیگری را تصاحب کند.
+7. **Recovery vs installation:** بازیابی داده/DB زیر OPS-001؛ نصب، راه‌اندازی و runbook زیر OPS-003. سناریوی مشترک باید دو خروجی پذیرش مستقل داشته باشد.
+8. **Evidence references:** Persistence فقط evidence reference/provenance را حفظ می‌کند؛ Registry/Graph/Provenance و قواعد identity/family متعلق به Evidence/BASE-008 هستند.
+9. **شواهد آزمون:** هیچ‌یک از هفت مسیر این مرحله اجرا نشده‌اند؛ fixture، fault injection، command، نسخه DB/provider، artifact، نتیجه، مجری و بازبین مستقل اثبات نشده‌اند.
+10. **شناسه‌ها:** CHOBJ/TGFMT/TGO/TGUNK/STOR-REP/STOR-INT/STOR-REC صرفاً برچسب ممیزی‌اند، نه Test ID رسمی، GAP یا تصمیم جدید.
+
+**وضعیت این مرحله:** هفت مسیر Chart/Telegram/Persistence به assertionهای پیشنهادی تفکیک شدند. CHART-001/002، TG-001، OPS-001/003، GAP-09/11/12 و DEL-G04..G10 تغییر نکردند. هیچ فناوری DB، policy retry، reconciliation، object namespace، migration یا recovery تصویب نشده و هیچ آزمون اجرایی/PASS ادعا نمی‌شود.
+
 ## 4. کنترل نگهداری این دفتر
 
 1. یافته جدید فقط پس از جست‌وجوی پوشش موجود در چهار سند Frozen و قراردادهای معماری ثبت شود.
