@@ -19,7 +19,7 @@
 درخت هدف فعلی: chart/adapter.py، chart/object_ids.py و chart/layers.py. مسیر جدید بدون بازنگری درخت ایجاد نشود.
 
 ## CHART-C03 — ورودی و خروجی
-ورودی: canonical signal/analysis records، نسخه‌ها، provenance، وضعیت‌ها و زمان‌های معتبر.
+ورودی: canonical signal/analysis records، نسخه‌ها، provenance، وضعیت‌ها و زمان‌های معتبر. هویت evidence_id/family/parent و provenance تحلیلی تابع Evidence Contract، EVID-C03/C04 و BASE-008 است؛ Chart فقط ارجاع می‌دهد و شناسه یا family موازی نمی‌سازد.
 خروجی: اشیای نمایشی با reference به رکورد منبع، object identity پایدار، نوع لایه و نتیجه عملیات نمایش.
 
 فیلدهای canonical و شناسه‌ها از DATA-001 و قرارداد Signal می‌آیند؛ این سند schema دوم تعریف نمی‌کند.
