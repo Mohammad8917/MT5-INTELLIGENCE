@@ -228,18 +228,9 @@
 
 ## 9. مواردی که عمداً هنوز تعیین نشده‌اند
 
-جزئیات unresolved itemها در ردیف تصمیم مالک و ماتریس ردیابی نگهداری می‌شود؛ این بخش فهرست موازی از پارامترها و وضعیت‌های باز ایجاد نمی‌کند.
+هیچ مقدار، پارامتر، schema یا وضعیت باز در این بخش دوباره فهرست نمی‌شود. مرجع یگانه هر مورد، ردیف تصمیم مالک در Decision Register و نقشه ارتباط آن در ARCHITECTURE_TRACEABILITY_MATRIX.md است. جزئیات contract-specific فقط در بخش مالک همان حوزه باقی می‌ماند.
 
-حوزه‌های اصلی مالک عبارت‌اند از:
-- DATA-001 برای schema، serialization، numeric representation، unknown fields، sequence/correlation و compatibility؛
-- SYM-001 برای هویت، fingerprint، mapping و transition نماد؛
-- SEC-001 برای classification، access، secret و انتشار؛
-- HIST-001/HIST-002/LOOK-001 برای دریافت، lookback، freshness، gap و sufficiency؛
-- TF-001 برای نقش و استقلال timeframe؛
-- BASE/ADV/ADAPT برای قرارداد تخصصی موتور و انتخاب ابزار؛
-- SIG، BT، CHART، IPC، TG و OPS برای حوزه‌های پایین‌دستی.
-
-این فهرست فقط ارجاع مالکیت است؛ مقدار یا وضعیت هیچ تصمیمی را تکرار یا تصویب نمی‌کند.
+تا زمان تصویب رسمی و شواهد پذیرش، هیچ مورد باز نباید با حدس تکمیل یا به‌عنوان الزام قطعی پیاده‌سازی شود.
 
 ## 10. معیار بازبینی این سند
 
