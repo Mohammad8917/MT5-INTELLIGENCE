@@ -30,8 +30,7 @@ SEC-001 مالک سیاست‌های زیر است:
 - از دست‌رفتن هم‌زمان تمام مسیرهای بازیابی نباید با تضمین بازیابی ساختگی پوشانده شود.
 
 ## SEC-C05 — جداسازی تصمیم‌ها
-- SEC-001 مالک policy secret/classification/redaction/access است؛ مالک کامل Application Instance Guard نیست.
-- قید حداکثر یک نمونه فعال، انتخاب کاربر است؛ دامنه، lock، stale-lock و رفتار اجرای دوم نیازمند تصمیم/مالک رسمی جداگانه است.
+- SEC-001 مالک policy secret/classification/redaction/access است؛ مالک کامل Application Instance Guard نیست. مرز singleton فقط در Runtime بخش‌های ۲۴.۲ و ۲۴.۵ و GAP-02 پیگیری می‌شود؛ اینجا تعریف دوم ایجاد نمی‌شود.
 - OPS-001 مالک durability داده؛ OPS-002 مالک observability عملیاتی؛ IPC-001 مالک کانال Python/MQL5؛ TG-001 مالک مقصد/پیام Telegram است.
 - این تصمیم‌ها SEC-001 را جایگزین نمی‌کنند و SEC-001 نیز مالک رفتار اختصاصی آن‌ها نمی‌شود.
 
