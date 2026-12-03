@@ -60,8 +60,39 @@
 8. هر status متعلق به یک دامنه مشخص است؛ وضعیت اجرای موتور، اعتبار رکورد، کیفیت سری، وضعیت تحلیل، تصمیم سیگنال، Session و تحویل اعلان با هم یکی نیستند.
 9. نام ماژول پیشنهادی تا زمانی که با درخت هدف Specification تطبیق داده نشده، مجوز ایجاد فایل نیست.
 10. هر شکاف باید شناسه ممیزی محلی، مرجع، مالک پیشنهادی، وابستگی، ریسک و معیار بسته‌شدن داشته باشد؛ شناسه محلی، شناسه رسمی Decision Register نیست.
-11. هر قرارداد باید scope، owner، inputs، outputs، invariants، status domain، errors، security, versioning، dependencies، evidence، tests و open items داشته باشد.
+11. هر قرارداد باید ۱۳ بُعد پذیرش را پوشش دهد: scope، owner، inputs، outputs، invariants، status domain، errors، security، versioning، dependencies، evidence، tests و open items. پوشش می‌تواند با تعریف در مرجع مالک یا ارجاع دقیق به آن باشد؛ اگر بُعدی واقعاً خارج از دامنه است، باید با N/A و دلیل صریح مشخص شود. حذف خاموش یا تعریف موازی مجاز نیست.
 12. یک فایل فقط یک حوزه مسئولیت را مالک می‌شود؛ حوزه‌های مستقل به فایل‌های مستقل تقسیم می‌شوند.
+
+### 4.1. نگاشت چک‌لیست ۱۳‌گانه (GAP-13)
+
+این جدول فقط ردیابی محل پوشش است، نه تعریف دوم قرارداد. شناسه‌های سراسری و حوزه‌ای به بخش‌های فایل مالک اشاره می‌کنند.
+
+**ابعاد مشترک و مرجع یگانه:**
+- Status domain: قرارداد Core، بخش‌های ۲.۱ تا ۲.۳؛ وضعیت اختصاصی هر دامنه فقط در قرارداد همان دامنه.
+- Errors: قرارداد Core، بخش ۳؛ طبقه‌بندی/انتشار و fail-closed فقط در Security Contract، بخش‌های SEC-C02 تا SEC-C07.
+- Security: Security Contract، بخش‌های SEC-C02 تا SEC-C07؛ سایر قراردادها مصرف‌کننده‌اند و policy موازی نمی‌سازند.
+- Versioning: قرارداد Core، بخش ۴ و DATA-001؛ نسخه اختصاصی الگوریتم/دامنه فقط در مرجع تصمیم مربوط.
+- Evidence identity/provenance: Evidence Contract، بخش‌های EVID-C03 و EVID-C04؛ مصرف‌کنندگان فقط ارجاع می‌دهند و شناسه یا family موازی نمی‌سازند.
+
+| قرارداد | Scope / Owner | Inputs | Outputs | Invariants | Dependencies | Evidence | Tests | Open items |
+|---|---|---|---|---|---|---|---|---|
+| Core 01 | §§1–2 | §2، §§5–6 | §2، §§5–6 | §§1–7 | §§7–8 | §§2، 5–6 | §§2، 10 | §9 |
+| Market Data 02 | §§11–13 | §§20، 22 | §§21–23 | §§11–12، 16–18، 22 | §§15، 19، 23 | §§12، 17، 21 | §23.2 | §§14، 19، 23.1 |
+| Runtime 03 | §§24.1–24.2، 25.1–25.2 | §24.4، §§25.2–25.4 | §24.4، §§25.3–25.4، 25.9 | §24.3، §§25.3–25.6، 25.9 | §§24.5، 25.8 | §25.9 | §§24.6، 25.7، 25.10 | §§24.5، 25.8 |
+| Signal 04 | SIG-C01–C02 | SIG-C03 | SIG-C03 | SIG-C04–C05 | SIG-C01، C07 | SIG-C03، C07 | SIG-C08 | SIG-C07 |
+| Backtest 05 | BT-C01–C02 | BT-C03 | BT-C04 | BT-C05–C06 | BT-C01، C03، C07 | BT-C03، C06 | BT-C08 | BT-C07 |
+| Chart 06 | CHART-C01–C02 | CHART-C03 | CHART-C03–C04 | CHART-C04–C05 | CHART-C01، C05 | CHART-C03، C05 | CHART-C07 | CHART-C07 |
+| IPC 07 | IPC-C01–C02 | IPC-C02، C04 | IPC-C02، C04 | IPC-C03–C04 | IPC-C01، C04 | EVID-C03–C04 (فقط payload؛ مالکیت با Evidence) | IPC-C05 | IPC-C04 |
+| Telegram 08 | TG-C01–C02 | TG-C03 | TG-C03–C04 | TG-C04–C05 | TG-C01، C03 | EVID-C03–C04 (فقط ارجاع رویداد canonical) | TG-C06 | TG-C06 |
+| Persistence 09 | OPS1-C01–C02 | OPS1-C03 | OPS1-C03 | OPS1-C03–C04 | OPS1-C01، C03 | EVID-C03–C04 (فقط نگهداری provenance) | OPS1-C05 | OPS1-C05 |
+| Observability 10 | OPS2-C01–C02 | OPS2-C02 | OPS2-C02–C03 | OPS2-C03 | OPS2-C01، C03 | N/A — telemetry عملیاتی مالک هویت شواهد تحلیلی نیست | OPS2-C04 | OPS2-C04 |
+| Installation 11 | OPS3-C01–C02 | N/A — runbook رابط داده‌ای runtime نیست | N/A — خروجی آن دستورالعمل اجرایی است، نه payload دامنه | OPS3-C04 | OPS3-C01–C03 | N/A — runbook منشأ شواهد تحلیلی تولید نمی‌کند | OPS3-C05 | OPS3-C01، C05 |
+| Calendar 12 | CAL-C01–C02 | CAL-C02–C03 | CAL-C02–C03 | CAL-C03–C04 | CAL-C01، C04 | CAL-C02–C03 | CAL-C05 | CAL-C04–C05 |
+| Evidence 13 | EVID-C01–C02 | EVID-C03–C05 | EVID-C03–C05 | EVID-C03–C04 | EVID-C01، C05–C06 | EVID-C03–C04 | EVID-C06 | EVID-C06 |
+| Security 14 | SEC-C01–C02 | SEC-C03–C04 | SEC-C03، C07 | SEC-C02–C03، C06–C07 | SEC-C01، C05 | SEC-C07 | SEC-C07 | SEC-C08 |
+| Analysis Engine 15 | AN-C01–C02 | AN-C03 | AN-C04 | AN-C02–C04 | AN-C01، C06 | AN-C04، EVID-C03–C04 | AN-C07 | AN-C08 |
+
+**قید تکمیل:** N/A فقط برای بُعدی مجاز است که واقعاً در مسئولیت آن قرارداد نیست؛ این مقدار به معنی حذف کنترل نیست. هرجا بُعدی به مرجع مشترک ارجاع داده شده، همان مرجع مالک باقی می‌ماند. این نگاشت تا بازبینی مستقل همه ارجاع‌ها و تأیید پوشش واقعی، به‌تنهایی معیار بستن GAP-13 یا تأیید قراردادها نیست.
 
 ## 5. بسته‌های پشتیبان ممیزی
 
