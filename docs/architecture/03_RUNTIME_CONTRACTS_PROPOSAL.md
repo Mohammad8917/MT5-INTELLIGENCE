@@ -186,7 +186,7 @@ Execution Statusهای بخش ۲ نباید با state machine داخلی Task �
 | shutdown و لغو | بخش ۲۴ و سیاست اجرایی Phase 1 | ترتیب drain/cancel و تضمین لغو فراخوانی فعال باز است |
 | خطا و وضعیت | بخش ۲ و DATA-001 | core/errors.py و core/status.py؛ taxonomy و mapping نهایی خطاها باز است |
 
-وابستگی‌های اصلی: TF-001، DATA-001، HIST-001، HIST-002، SEC-001 و قرارداد Session بخش ۲۴. OPS-001/OPS-002 جایگزین مالکیت اجرای Task و Session در Phase 1 نیستند؛ IPC-001 نیز فقط ارتباط مستقل Python/MQL5 در Phase 6 را پوشش می‌دهد.
+وابستگی‌های اصلی: SYM-001 (هویت symbol_id)، TF-001 (هویت timeframe)، DATA-001 (schema/شناسه‌ها)، HIST-001 و HIST-002 (دریافت و کیفیت داده)، BASE-008 (هویت و provenance شواهد)، SEC-001 (طبقه‌بندی و امنیت) و قرارداد Session بخش ۲۴. OPS-001/OPS-002 جایگزین مالکیت اجرای Task و Session در Phase 1 نیستند؛ IPC-001 نیز فقط ارتباط مستقل Python/MQL5 در Phase 6 را پوشش می‌دهد.
 
 **وضعیت:** این بخش شکاف‌های orchestration و جلوگیری از پذیرش پاسخ منقضی را مستند می‌کند؛ هیچ enum، schema، concurrency limit، retry policy یا state machine را Approved نمی‌کند. Decision Register و Gateها بدون تغییر می‌مانند و این متن مجوز شروع Phase 1 یا اجرای MT5 نیست.
 
