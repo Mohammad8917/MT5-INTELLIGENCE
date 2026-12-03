@@ -34,6 +34,12 @@
 - SIG-001: امتیازدهی طبق قواعد مصوب؛ نه شمارش تکراری family.
 - SIG-002: تعارض؛ نه ایجاد evidence.
 - Backtest: replay provenance؛ نه بازنویسی هویت شواهد.
+- Signal record / SIG-003: حفظ ارجاع به evidenceهای مصرف‌شده؛ signal_id و lifecycle سیگنال را مالک است، نه evidence_id/family/parent.
+- Chart: نمایش و ارجاع به provenance رکورد canonical؛ نه تولید یا تغییر هویت شاهد.
+- IPC: انتقال فیلدهای evidence در payload طبق DATA-001؛ نه تفسیر یا تولید هویت.
+- Persistence: نگهداری evidence reference و provenance؛ نه تولید identity/family/parent جدید.
+- Market Data و Calendar: مالک source provenance خام خود هستند؛ Evidence فقط هویت شواهد تحلیلی مشتق‌شده از آن منابع را طبق BASE-008 مدیریت می‌کند.
+- Telegram: signal_id و canonical event/version را طبق SIG/TG/DATA ارجاع می‌دهد؛ تا وقتی evidence_id/family در payload مصوب نشده، مالک/مصرف‌کننده مستقیم Evidence محسوب نمی‌شود.
 
 ## EVID-C06 — شکاف‌ها و معیار پذیرش
 مالک نهایی registry/graph/provenance، تولیدکننده شناسه، parent/family semantics، اصلاح شواهد پس از history correction، late-arriving data، cutoff، versioning و snapshot هنوز باید در BASE-008/DATA-001 تعیین شوند.
